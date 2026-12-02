@@ -1392,7 +1392,7 @@ func capacityRecsCHToResultMap(rows []chquery.CapacityRecRow, owners []chquery.C
 		"cpuP95": {}, "cpuP90": {}, "cpuP50": {}, "cpuMax": {},
 		"memP95": {}, "memP90": {}, "memP50": {}, "memMax": {},
 		"cpuReq": {}, "memReq": {}, "cpuLim": {}, "memLim": {},
-		"throttled": {}, "podOwner": {},
+		"throttled": {}, "podOwner": {}, "activePod": {},
 	}
 	for _, r := range rows {
 		labels := map[string]string{
@@ -1410,12 +1410,21 @@ func capacityRecsCHToResultMap(rows []chquery.CapacityRecRow, owners []chquery.C
 			rm["memP50"] = append(rm["memP50"], capacityPromMetric(labels, r.MemP50))
 			rm["memMax"] = append(rm["memMax"], capacityPromMetric(labels, r.MemMax))
 		}
-		rm["cpuReq"] = append(rm["cpuReq"], capacityPromMetric(labels, r.ReqCPU))
-		rm["memReq"] = append(rm["memReq"], capacityPromMetric(labels, r.ReqMem))
-		if r.LimCPU > 0 {
+		if r.HasReqCPU || r.ReqCPU > 0 {
+			rm["cpuReq"] = append(rm["cpuReq"], capacityPromMetric(labels, r.ReqCPU))
+		}
+		if r.HasReqMem || r.ReqMem > 0 {
+			rm["memReq"] = append(rm["memReq"], capacityPromMetric(labels, r.ReqMem))
+		}
+		if r.HasLimCPU || r.LimCPU > 0 {
 			rm["cpuLim"] = append(rm["cpuLim"], capacityPromMetric(labels, r.LimCPU))
 		}
-		rm["memLim"] = append(rm["memLim"], capacityPromMetric(labels, r.LimMem))
+		if r.HasLimMem || r.LimMem > 0 {
+			rm["memLim"] = append(rm["memLim"], capacityPromMetric(labels, r.LimMem))
+		}
+		if r.IsCurrent {
+			rm["activePod"] = append(rm["activePod"], capacityPromMetric(labels, 1))
+		}
 		if r.Throttled > 0 {
 			rm["throttled"] = append(rm["throttled"], capacityPromMetric(labels, r.Throttled))
 		}
@@ -1551,16 +1560,23 @@ func collectCapacityObservations(resultMap map[string][]queries.PromResult, env 
 	upsert(resultMap["memP90"], func(e *capacityObsRec, v float64) { e.rec.Observed.MemP90 = v; e.memSeen.p90 = true })
 	upsert(resultMap["memP50"], func(e *capacityObsRec, v float64) { e.rec.Observed.MemP50 = v; e.memSeen.p50 = true })
 	upsert(resultMap["memMax"], func(e *capacityObsRec, v float64) { e.rec.Observed.MemMax = v; e.memSeen.max = true })
-	upsert(resultMap["cpuReq"], func(e *capacityObsRec, v float64) { e.rec.Current.CPUReq = v; e.active = true })
-	upsert(resultMap["memReq"], func(e *capacityObsRec, v float64) { e.rec.Current.MemReq = v; e.active = true })
+	hasExplicitActive := len(resultMap["activePod"]) > 0
+	markActive := func(e *capacityObsRec) {
+		if !hasExplicitActive {
+			e.active = true
+		}
+	}
+	upsert(resultMap["cpuReq"], func(e *capacityObsRec, v float64) { e.rec.Current.CPUReq = v; markActive(e) })
+	upsert(resultMap["memReq"], func(e *capacityObsRec, v float64) { e.rec.Current.MemReq = v; markActive(e) })
 	upsert(resultMap["cpuLim"], func(e *capacityObsRec, v float64) {
-		e.active = true
+		markActive(e)
 		if v > 0 {
 			e.rec.Current.CPULim = &v
 		}
 	})
-	upsert(resultMap["memLim"], func(e *capacityObsRec, v float64) { e.rec.Current.MemLim = v; e.active = true })
-	upsert(resultMap["throttled"], func(e *capacityObsRec, v float64) { e.rec.Observed.ThrottledRate = v; e.active = true })
+	upsert(resultMap["memLim"], func(e *capacityObsRec, v float64) { e.rec.Current.MemLim = v; markActive(e) })
+	upsert(resultMap["activePod"], func(e *capacityObsRec, _ float64) { e.active = true })
+	upsert(resultMap["throttled"], func(e *capacityObsRec, v float64) { e.rec.Observed.ThrottledRate = v })
 	return obs
 }
 

@@ -509,7 +509,12 @@ SELECT
   argMaxIf(lim_cpu, bucket, has_lim_cpu) AS lim_cpu,
   argMaxIf(lim_mem, bucket, has_lim_mem) AS lim_mem,
   count(cpu_rate) > 0 AS has_cpu,
-  count(mem_val) > 0 AS has_mem
+  count(mem_val) > 0 AS has_mem,
+  max(has_req_cpu) > 0 AS has_req_cpu,
+  max(has_req_mem) > 0 AS has_req_mem,
+  max(has_lim_cpu) > 0 AS has_lim_cpu,
+  max(has_lim_mem) > 0 AS has_lim_mem,
+  max(TimeUnix_max) >= fromUnixTimestamp64Milli(%d) AS is_current
 FROM (
   SELECT
     namespace,
@@ -517,7 +522,8 @@ FROM (
     container,
     k8s_cluster_name,
     bucket,
-    if(countIf(MetricName = %s) > 0, %s, NULL) AS cpu_rate,
+    max(TimeUnix) AS TimeUnix_max,
+    if(sumIf(dt, MetricName = %s) > 0, %s, NULL) AS cpu_rate,
     if(countIf(MetricName = %s) > 0, argMaxIf(Value, TimeUnix, MetricName = %s), NULL) AS mem_val,
     if(countIf(MetricName = %s) > 0, maxIf(Value, MetricName = %s), NULL) AS mem_max,
     %s AS thr_rate,
@@ -579,6 +585,7 @@ FROM (
 GROUP BY namespace, pod, container, k8s_cluster_name
 ORDER BY namespace, pod, container, k8s_cluster_name
 LIMIT 5000`,
+		to.Add(-2*time.Duration(bucket)*time.Second).UnixMilli(),
 		q(MetricContainerCPUUsage), capacityCounterRateSQL(q(MetricContainerCPUUsage), bucket),
 		q(MetricContainerMemoryWorkingSet), q(MetricContainerMemoryWorkingSet),
 		q(MetricContainerMemoryWorkingSet), q(MetricContainerMemoryWorkingSet),
@@ -1098,6 +1105,11 @@ type CapacityRecRow struct {
 	LimMem    float64
 	HasCPU    bool
 	HasMem    bool
+	HasReqCPU bool
+	HasReqMem bool
+	HasLimCPU bool
+	HasLimMem bool
+	IsCurrent bool
 }
 
 func parseCapacityBool(v any) bool {
@@ -1140,6 +1152,11 @@ func ParseCapacityRecRows(rows []map[string]any) []CapacityRecRow {
 			LimMem:    ParseFloat(r["lim_mem"]),
 			HasCPU:    parseCapacityBool(r["has_cpu"]),
 			HasMem:    parseCapacityBool(r["has_mem"]),
+			HasReqCPU: parseCapacityBool(r["has_req_cpu"]),
+			HasReqMem: parseCapacityBool(r["has_req_mem"]),
+			HasLimCPU: parseCapacityBool(r["has_lim_cpu"]),
+			HasLimMem: parseCapacityBool(r["has_lim_mem"]),
+			IsCurrent: parseCapacityBool(r["is_current"]),
 		})
 	}
 	return out

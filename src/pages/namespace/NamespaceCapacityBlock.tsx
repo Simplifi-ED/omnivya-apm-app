@@ -33,12 +33,21 @@ export function NamespaceCapacityBlock({
 }: NamespaceCapacityBlockProps) {
   const styles = useStyles2(getStyles);
   const appNavigate = useAppNavigate();
-  const { data, loading, error } = useFetch<CapacityOverview>(
-    () => getNamespaceCapacity(namespace, fromMs, toMs, environment),
+  const scopeKey = `${namespace}\0${environment ?? ''}`;
+  const {
+    data: scoped,
+    loading,
+    error,
+  } = useFetch<{ scope: string; res: CapacityOverview }>(
+    async () => ({
+      scope: scopeKey,
+      res: await getNamespaceCapacity(namespace, fromMs, toMs, environment),
+    }),
     [namespace, environment, fromMs, toMs, refreshKey]
   );
+  const data = scoped?.scope === scopeKey ? scoped.res : null;
 
-  if (loading) {
+  if (loading || (scoped != null && scoped.scope !== scopeKey)) {
     return <CardGridSkeleton cards={3} minCardWidth={140} cardHeight={72} />;
   }
   if (error) {
@@ -63,7 +72,7 @@ export function NamespaceCapacityBlock({
           className={styles.link}
           onClick={() => {
             const params: Record<string, string> = { namespace };
-            if (environment) {
+            if (environment && !environment.includes(',')) {
               params.environment = environment;
             }
             appNavigate('capacity', params);

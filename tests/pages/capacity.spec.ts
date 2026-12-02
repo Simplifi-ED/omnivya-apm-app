@@ -48,29 +48,46 @@ test.describe('Capacity', () => {
       .first()
       .click();
     await expect(page).toHaveURL(/capTab=namespaces/);
+    const panel = page.getByRole('tabpanel');
     await expectAnyVisible(
-      [page.getByText('Capacity metrics unavailable'), page.getByText('Namespaces'), page.locator('table')],
+      [
+        panel.getByText('Capacity metrics unavailable'),
+        panel.getByRole('heading', { name: 'Namespaces' }),
+        panel.locator('table'),
+      ],
       { message: 'Namespaces tab did not render' }
     );
 
     await page.getByRole('tab', { name: /Nodes/i }).first().click();
     await expect(page).toHaveURL(/capTab=nodes/);
     await expectAnyVisible(
-      [page.getByText('Capacity metrics unavailable'), page.getByText('Nodes'), page.locator('table')],
+      [
+        panel.getByText('Capacity metrics unavailable'),
+        panel.getByRole('heading', { name: 'Nodes' }),
+        panel.getByText('No node metrics available.'),
+        panel.locator('table'),
+      ],
       { message: 'Nodes tab did not render' }
     );
   });
 
   test('predict drawer opens when namespaces have data and handles < 2h range', async ({ page }) => {
     const predictBtn = page.getByRole('button', { name: /Predict CPU/i }).first();
-    if (await predictBtn.isVisible({ timeout: 5000 }).catch(() => false)) {
-      await predictBtn.click();
-      await expect(page.getByRole('dialog')).toBeVisible();
-      await expectAnyVisible(
-        [page.getByText('Widen the time range'), page.getByText(/Method:/i), page.getByText('No predict data')],
-        { message: 'Predict drawer did not render content' }
-      );
+    const unavailable = page.getByText('Capacity metrics unavailable');
+    const matched = await expectAnyVisible([predictBtn, unavailable], {
+      timeout: 15_000,
+      message: 'Capacity page did not reach a populated or unavailable state',
+    });
+    if (matched === unavailable) {
+      test.skip(true, 'Capacity data unavailable in this environment');
+      return;
     }
+    await predictBtn.click();
+    await expect(page.getByRole('dialog')).toBeVisible();
+    await expectAnyVisible(
+      [page.getByText('Widen the time range'), page.getByText(/Method:/i), page.getByText('No predict data')],
+      { message: 'Predict drawer did not render content' }
+    );
   });
 
   test('right-sizing workload filter chip renders when workload URL param is set', async ({ gotoPage, page }) => {

@@ -94,6 +94,7 @@ type PredictTarget = {
   resource: 'cpu' | 'memory';
   workload?: string;
   container?: string;
+  environment?: string;
 };
 
 const FORECAST_RESOURCE_OPTIONS = [
@@ -179,6 +180,7 @@ function Capacity() {
   const [selectedRecKey, setSelectedRecKey] = useState<string | null>(null);
   const [recYamlProfile, setRecYamlProfile] = useState<'burstable' | 'guaranteed'>('burstable');
   const [copiedYaml, setCopiedYaml] = useState(false);
+  const [copyError, setCopyError] = useState<string | null>(null);
   const [gapFilter, setGapFilter] = useState<GapFilter | null>(null);
   const [predict, setPredict] = useState<PredictTarget | null>(null);
   const autoOpenedWorkloadRef = useRef<string | null>(null);
@@ -196,58 +198,73 @@ function Capacity() {
     [fromMs, toMs, nsFilter, env]
   );
 
+  const recsScopeKey = `${fromMs}\0${toMs}\0${nsFilter}\0${env}`;
   const {
-    data: recs,
+    data: recsWrap,
     loading: recsLoading,
+    stale: recsStale,
     error: recsError,
     refetch: refetchRecs,
   } = useFetch(
-    () =>
-      getCapacityRecommendations(fromMs, toMs, {
+    async () => ({
+      scope: recsScopeKey,
+      res: await getCapacityRecommendations(fromMs, toMs, {
         namespace: nsFilter || undefined,
         environment: env || undefined,
       }),
+    }),
     [fromMs, toMs, nsFilter, env],
     { skip: tab !== 'rightsizing' }
   );
+  const recsCurrent = !recsStale && !recsError && recsWrap?.scope === recsScopeKey;
+  const recs = recsCurrent ? recsWrap.res : null;
 
   const predictNs = predict?.namespace ?? '';
   const predictWorkload = predict?.workload;
   const predictContainer = predict?.container;
+  const predictEnv = predict?.environment ?? (env || undefined);
+  const historyScopeKey = `${fromMs}\0${toMs}\0${predictNs}\0${predictWorkload ?? ''}\0${predictContainer ?? ''}\0${predictEnv ?? ''}`;
   const {
-    data: history,
+    data: historyWrap,
     loading: historyLoading,
     error: historyError,
     refetch: refetchHistory,
-  } = useFetch<CapacityHistoryResponse>(
-    () =>
-      getCapacityHistory(fromMs, toMs, {
+  } = useFetch<{ scope: string; res: CapacityHistoryResponse }>(
+    async () => ({
+      scope: historyScopeKey,
+      res: await getCapacityHistory(fromMs, toMs, {
         namespace: predictNs,
         workload: predictWorkload,
         container: predictContainer,
-        environment: env || undefined,
+        environment: predictEnv,
       }),
-    [fromMs, toMs, predictNs, predictWorkload, predictContainer, env],
+    }),
+    [fromMs, toMs, predictNs, predictWorkload, predictContainer, predictEnv],
     { skip: !predict || !predictNs }
   );
+  const history = historyWrap?.scope === historyScopeKey ? historyWrap.res : null;
 
+  const forecastScopeKey = `${historyScopeKey}\0${predict?.resource ?? 'cpu'}`;
   const {
-    data: forecast,
+    data: forecastWrap,
     loading: forecastLoading,
     error: forecastError,
     refetch: refetchFc,
-  } = useFetch<CapacityForecastResponse>(
-    () =>
-      getCapacityForecast(fromMs, toMs, {
+  } = useFetch<{ scope: string; res: CapacityForecastResponse }>(
+    async () => ({
+      scope: forecastScopeKey,
+      res: await getCapacityForecast(fromMs, toMs, {
         resource: predict?.resource ?? 'cpu',
         namespace: predictNs,
         workload: predictWorkload,
         container: predictContainer,
-        environment: env || undefined,
+        environment: predictEnv,
       }),
-    [fromMs, toMs, predictNs, predictWorkload, predictContainer, predict?.resource, env],
+    }),
+    [fromMs, toMs, predictNs, predictWorkload, predictContainer, predict?.resource, predictEnv],
     { skip: !predict || !predictNs || toMs - fromMs < 2 * 60 * 60 * 1000 }
   );
+  const forecast = forecastWrap?.scope === forecastScopeKey ? forecastWrap.res : null;
 
   useEffect(() => {
     const rows = overview?.namespaces ?? [];
@@ -358,7 +375,14 @@ function Capacity() {
     setSelectedRecKey(null);
     setRecYamlProfile('burstable');
     setCopiedYaml(false);
+    setCopyError(null);
   }, [from, to, nsFilter, env]);
+
+  useEffect(() => {
+    if (selectedRecKey && recsCurrent && !recommendations.some((r) => recIdentity(r) === selectedRecKey)) {
+      setSelectedRecKey(null);
+    }
+  }, [selectedRecKey, recsCurrent, recommendations]);
 
   useEffect(() => {
     if (!copiedYaml) {
@@ -373,6 +397,9 @@ function Capacity() {
       autoOpenedWorkloadRef.current = null;
       return;
     }
+    if (!recsCurrent || recsLoading) {
+      return;
+    }
     if (
       filteredRecommendations.length === 1 &&
       autoOpenedWorkloadRef.current !== workloadFilter &&
@@ -381,7 +408,7 @@ function Capacity() {
       autoOpenedWorkloadRef.current = workloadFilter;
       setSelectedRecKey(recIdentity(filteredRecommendations[0]));
     }
-  }, [tab, workloadFilter, filteredRecommendations, selectedRecKey]);
+  }, [tab, workloadFilter, recsCurrent, recsLoading, filteredRecommendations, selectedRecKey]);
 
   const selectedRec = useMemo(() => {
     if (!selectedRecKey) {
@@ -702,8 +729,7 @@ function Capacity() {
     const all = history?.series ?? [];
     const want =
       predict?.resource === 'memory' ? ['memUsage', 'memRequest', 'memLimit'] : ['cpuUsage', 'cpuRequest', 'cpuLimit'];
-    const filtered = all.filter((s) => want.includes(s.name));
-    return filtered.length ? filtered : all;
+    return all.filter((s) => want.includes(s.name));
   }, [history?.series, predict?.resource]);
 
   return (
@@ -751,502 +777,546 @@ function Capacity() {
           ))}
         </TabsBar>
 
-        {(tab === 'overview' || tab === 'namespaces' || tab === 'nodes') && (
-          <DataState
-            loading={overviewLoading}
-            error={overviewError}
-            empty={overview != null && !overview.available}
-            emptyTitle="Capacity metrics unavailable"
-            emptyMessage={
-              overview?.enablementNote ||
-              'Deploy kube-state-metrics and cAdvisor scrapes to Prometheus (Path A) or ClickHouse otel_metrics_* (Path B).'
-            }
-            skeleton={<TableSkeleton rows={8} />}
-          >
-            {overview && overview.available && (
-              <Stack direction="column" gap={3}>
-                {tab === 'overview' && (
-                  <>
-                    <EfficiencyCards population={overview.population} />
+        <div role="tabpanel" aria-label={tab}>
+          {(tab === 'overview' || tab === 'namespaces' || tab === 'nodes') && (
+            <DataState
+              loading={overviewLoading}
+              error={overviewError}
+              empty={overview != null && !overview.available}
+              emptyTitle="Capacity metrics unavailable"
+              emptyMessage={
+                overview?.enablementNote ||
+                'Deploy kube-state-metrics and cAdvisor scrapes to Prometheus (Path A) or ClickHouse otel_metrics_* (Path B).'
+              }
+              skeleton={<TableSkeleton rows={8} />}
+            >
+              {overview && overview.available && (
+                <Stack direction="column" gap={3}>
+                  {tab === 'overview' && (
+                    <>
+                      <EfficiencyCards population={overview.population} />
 
-                    <Stack direction="column" gap={1}>
-                      <div className={styles.statGrid} role="group" aria-label="Fleet ratios">
-                        {[
-                          { label: 'CPU used / requested', value: pct(eff?.cpuUsedRatio ?? 0) },
-                          { label: 'Mem used / requested', value: pct(eff?.memUsedRatio ?? 0) },
-                          {
-                            label: 'CPU packing',
-                            value: eff?.cpuAllocRatio != null ? pct(eff.cpuAllocRatio) : '—',
-                          },
-                          {
-                            label: 'Reclaimable / mo',
-                            value: formatUsd(eff?.reclaimableMonthlyUsd ?? 0),
-                            color: 'success' as const,
-                          },
-                          {
-                            label: 'Deficit / mo',
-                            value: formatUsd(eff?.deficitMonthlyUsd ?? 0),
-                            color: 'warning' as const,
-                          },
-                        ].map((s) => (
-                          <Box
-                            key={s.label}
-                            padding={1.5}
-                            backgroundColor="secondary"
-                            borderColor="weak"
-                            borderStyle="solid"
-                            borderRadius="default"
-                          >
-                            <Stack direction="column" gap={0.5}>
-                              <Text variant="bodySmall" color="secondary">
-                                {s.label}
-                              </Text>
-                              <Text variant="h4" color={s.color} tabular>
-                                {s.value}
-                              </Text>
-                            </Stack>
-                          </Box>
-                        ))}
-                      </div>
-                      {eff?.ratesAreEstimates && (
-                        <Text variant="bodySmall" color="secondary">
-                          USD figures are rate-based estimates (${eff.cpuHourUsd}/vCPU-hr, ${eff.memoryGibHourUsd}
-                          /GiB-hr), not cloud billing.
-                        </Text>
-                      )}
-                    </Stack>
-
-                    <div className={styles.tileGrid} role="group" aria-label="Gap counts">
-                      {gapTiles.map((t) => (
-                        <button
-                          key={t.key}
-                          type="button"
-                          className={styles.gapTileButton}
-                          onClick={() => {
-                            setGapFilter(t.key);
-                            updateParams({ capTab: 'rightsizing' });
-                          }}
-                        >
-                          <Stack direction="column" gap={0.25} alignItems="center">
-                            <Text variant="h4" tabular>
-                              {t.value}
-                            </Text>
-                            <Text variant="bodySmall" color="secondary">
-                              {t.label}
-                            </Text>
-                          </Stack>
-                        </button>
-                      ))}
-                    </div>
-                  </>
-                )}
-
-                {(tab === 'overview' || tab === 'namespaces') && (
-                  <Box
-                    padding={2}
-                    backgroundColor="secondary"
-                    borderColor="weak"
-                    borderStyle="solid"
-                    borderRadius="default"
-                  >
-                    <Stack direction="column" gap={1.5}>
-                      <Text element="h3" variant="h5">
-                        {tab === 'overview' ? 'Waste by namespace' : 'Namespaces'}
-                      </Text>
-                      <InteractiveTable
-                        columns={nsColumns}
-                        data={filteredNamespaces}
-                        getRowId={(r) => `${r.environment ?? ''}:${r.namespace}`}
-                        pageSize={tab === 'overview' ? 10 : 15}
-                      />
-                    </Stack>
-                  </Box>
-                )}
-
-                {tab === 'overview' && (
-                  <>
-                    <Box
-                      padding={2}
-                      backgroundColor="secondary"
-                      borderColor="weak"
-                      borderStyle="solid"
-                      borderRadius="default"
-                    >
-                      <Stack direction="column" gap={1.5}>
-                        <Text element="h3" variant="h5">
-                          Top waste CPU
-                        </Text>
-                        <InteractiveTable
-                          columns={wasteColumns}
-                          data={topWasteCpu}
-                          getRowId={(r, i) => `${r.namespace}-${r.pod ?? ''}-${r.container}-${i}`}
-                          pageSize={10}
-                        />
-                      </Stack>
-                    </Box>
-                    <Box
-                      padding={2}
-                      backgroundColor="secondary"
-                      borderColor="weak"
-                      borderStyle="solid"
-                      borderRadius="default"
-                    >
-                      <Stack direction="column" gap={1.5}>
-                        <Text element="h3" variant="h5">
-                          Top waste memory
-                        </Text>
-                        <InteractiveTable
-                          columns={wasteMemColumns}
-                          data={topWasteMem}
-                          getRowId={(r, i) => `mem-${r.namespace}-${r.pod ?? ''}-${r.container}-${i}`}
-                          pageSize={10}
-                        />
-                      </Stack>
-                    </Box>
-                    <Box
-                      padding={2}
-                      backgroundColor="secondary"
-                      borderColor="weak"
-                      borderStyle="solid"
-                      borderRadius="default"
-                    >
-                      <Stack direction="column" gap={1.5}>
-                        <Text element="h3" variant="h5">
-                          Top risk containers
-                        </Text>
-                        <InteractiveTable
-                          columns={riskColumns}
-                          data={topRiskContainers}
-                          getRowId={(r, i) => `risk-${r.namespace}-${r.pod ?? ''}-${r.container}-${i}`}
-                          pageSize={10}
-                        />
-                      </Stack>
-                    </Box>
-                  </>
-                )}
-
-                {tab === 'nodes' && (
-                  <Box
-                    padding={2}
-                    backgroundColor="secondary"
-                    borderColor="weak"
-                    borderStyle="solid"
-                    borderRadius="default"
-                  >
-                    <Stack direction="column" gap={1.5}>
-                      <Text element="h3" variant="h5">
-                        Nodes
-                      </Text>
-                      {nodes.length === 0 ? (
-                        <Alert severity="info" title="No node series">
-                          Node rows need cAdvisor usage joined to kube_node_status_allocatable.
-                        </Alert>
-                      ) : (
-                        <InteractiveTable
-                          columns={nodeColumns}
-                          data={nodes}
-                          getRowId={(r) => `${r.environment ?? ''}\0${r.node}`}
-                          renderExpandedRow={(n) => (
-                            <Box padding={1.5} backgroundColor="canvas" borderRadius="default">
-                              <Stack
-                                direction="row"
-                                justifyContent="space-between"
-                                alignItems="center"
-                                wrap="wrap"
-                                gap={2}
-                              >
-                                <Stack direction="row" gap={3} wrap="wrap">
-                                  <Text variant="bodySmall" color="secondary" tabular>
-                                    CPU: {formatCores(n.cpuUsage)} / {formatCores(n.cpuAlloc)}
-                                  </Text>
-                                  <Text variant="bodySmall" color="secondary" tabular>
-                                    Memory: {formatBytes(n.memUsage)} / {formatBytes(n.memAlloc)}
-                                  </Text>
-                                  {n.storageUsage != null && n.storageLimit != null && (
-                                    <Text variant="bodySmall" color="secondary" tabular>
-                                      Storage: {formatBytes(n.storageUsage)} / {formatBytes(n.storageLimit)}
-                                    </Text>
-                                  )}
-                                  {n.podCount != null && n.podCount > 0 && (
-                                    <Text variant="bodySmall" color="secondary" tabular>
-                                      Pods: {n.podCount}
-                                    </Text>
-                                  )}
-                                </Stack>
+                      <Stack direction="column" gap={1}>
+                        <div className={styles.statGrid} role="group" aria-label="Fleet ratios">
+                          {[
+                            { label: 'CPU used / requested', value: pct(eff?.cpuUsedRatio ?? 0) },
+                            { label: 'Mem used / requested', value: pct(eff?.memUsedRatio ?? 0) },
+                            {
+                              label: 'CPU packing',
+                              value: eff?.cpuAllocRatio != null ? pct(eff.cpuAllocRatio) : '—',
+                            },
+                            {
+                              label: 'Reclaimable / mo',
+                              value: formatUsd(eff?.reclaimableMonthlyUsd ?? 0),
+                              color: 'success' as const,
+                            },
+                            {
+                              label: 'Deficit / mo',
+                              value: formatUsd(eff?.deficitMonthlyUsd ?? 0),
+                              color: 'warning' as const,
+                            },
+                          ].map((s) => (
+                            <Box
+                              key={s.label}
+                              padding={1.5}
+                              backgroundColor="secondary"
+                              borderColor="weak"
+                              borderStyle="solid"
+                              borderRadius="default"
+                            >
+                              <Stack direction="column" gap={0.5}>
+                                <Text variant="bodySmall" color="secondary">
+                                  {s.label}
+                                </Text>
+                                <Text variant="h4" color={s.color} tabular>
+                                  {s.value}
+                                </Text>
                               </Stack>
                             </Box>
-                          )}
-                        />
-                      )}
-                    </Stack>
-                  </Box>
-                )}
-              </Stack>
-            )}
-          </DataState>
-        )}
+                          ))}
+                        </div>
+                        {eff?.ratesAreEstimates && (
+                          <Text variant="bodySmall" color="secondary">
+                            USD figures are rate-based estimates (${eff.cpuHourUsd}/vCPU-hr, ${eff.memoryGibHourUsd}
+                            /GiB-hr), not cloud billing.
+                          </Text>
+                        )}
+                      </Stack>
 
-        {tab === 'rightsizing' && (
-          <DataState
-            loading={recsLoading}
-            error={recsError}
-            empty={recs != null && !recs.available}
-            emptyTitle="No recommendations"
-            emptyMessage={recs?.enablementNote || 'Need container metrics for this filter.'}
-            skeleton={<TableSkeleton rows={8} />}
-          >
-            {recs && recs.available && (
-              <Box
-                padding={2}
-                backgroundColor="secondary"
-                borderColor="weak"
-                borderStyle="solid"
-                borderRadius="default"
-              >
-                <Stack direction="column" gap={1.5}>
-                  {(gapFilter || workloadFilter) && (
-                    <Stack direction="row" gap={1} alignItems="center" wrap="wrap">
-                      {gapFilter && (
-                        <Button size="sm" variant="secondary" onClick={() => setGapFilter(null)}>
-                          Filter: {GAP_FILTER_LABELS[gapFilter]} ×
-                        </Button>
-                      )}
-                      {workloadFilter && (
-                        <Button size="sm" variant="secondary" onClick={() => updateParams({ workload: null })}>
-                          Workload: {workloadFilter} ×
-                        </Button>
-                      )}
-                    </Stack>
+                      <div className={styles.tileGrid} role="group" aria-label="Gap counts">
+                        {gapTiles.map((t) => (
+                          <button
+                            key={t.key}
+                            type="button"
+                            className={styles.gapTileButton}
+                            onClick={() => {
+                              setGapFilter(t.key);
+                              updateParams({ capTab: 'rightsizing' });
+                            }}
+                          >
+                            <Stack direction="column" gap={0.25} alignItems="center">
+                              <Text variant="h4" tabular>
+                                {t.value}
+                              </Text>
+                              <Text variant="bodySmall" color="secondary">
+                                {t.label}
+                              </Text>
+                            </Stack>
+                          </button>
+                        ))}
+                      </div>
+                    </>
                   )}
-                  <InteractiveTable
-                    columns={recColumns}
-                    data={filteredRecommendations}
-                    getRowId={(r) => recIdentity(r)}
-                    pageSize={15}
+
+                  {(tab === 'overview' || tab === 'namespaces') && (
+                    <Box
+                      padding={2}
+                      backgroundColor="secondary"
+                      borderColor="weak"
+                      borderStyle="solid"
+                      borderRadius="default"
+                    >
+                      <Stack direction="column" gap={1.5}>
+                        <Text element="h3" variant="h5">
+                          {tab === 'overview' ? 'Waste by namespace' : 'Namespaces'}
+                        </Text>
+                        <InteractiveTable
+                          columns={nsColumns}
+                          data={filteredNamespaces}
+                          getRowId={(r) => `${r.environment ?? ''}:${r.namespace}`}
+                          pageSize={tab === 'overview' ? 10 : 15}
+                        />
+                      </Stack>
+                    </Box>
+                  )}
+
+                  {tab === 'overview' && (
+                    <>
+                      <Box
+                        padding={2}
+                        backgroundColor="secondary"
+                        borderColor="weak"
+                        borderStyle="solid"
+                        borderRadius="default"
+                      >
+                        <Stack direction="column" gap={1.5}>
+                          <Text element="h3" variant="h5">
+                            Top waste CPU
+                          </Text>
+                          <InteractiveTable
+                            columns={wasteColumns}
+                            data={topWasteCpu}
+                            getRowId={(r, i) => `${r.namespace}-${r.pod ?? ''}-${r.container}-${i}`}
+                            pageSize={10}
+                          />
+                        </Stack>
+                      </Box>
+                      <Box
+                        padding={2}
+                        backgroundColor="secondary"
+                        borderColor="weak"
+                        borderStyle="solid"
+                        borderRadius="default"
+                      >
+                        <Stack direction="column" gap={1.5}>
+                          <Text element="h3" variant="h5">
+                            Top waste memory
+                          </Text>
+                          <InteractiveTable
+                            columns={wasteMemColumns}
+                            data={topWasteMem}
+                            getRowId={(r, i) => `mem-${r.namespace}-${r.pod ?? ''}-${r.container}-${i}`}
+                            pageSize={10}
+                          />
+                        </Stack>
+                      </Box>
+                      <Box
+                        padding={2}
+                        backgroundColor="secondary"
+                        borderColor="weak"
+                        borderStyle="solid"
+                        borderRadius="default"
+                      >
+                        <Stack direction="column" gap={1.5}>
+                          <Text element="h3" variant="h5">
+                            Top risk containers
+                          </Text>
+                          <InteractiveTable
+                            columns={riskColumns}
+                            data={topRiskContainers}
+                            getRowId={(r, i) => `risk-${r.namespace}-${r.pod ?? ''}-${r.container}-${i}`}
+                            pageSize={10}
+                          />
+                        </Stack>
+                      </Box>
+                    </>
+                  )}
+
+                  {tab === 'nodes' && (
+                    <Box
+                      padding={2}
+                      backgroundColor="secondary"
+                      borderColor="weak"
+                      borderStyle="solid"
+                      borderRadius="default"
+                    >
+                      <Stack direction="column" gap={1.5}>
+                        <Text element="h3" variant="h5">
+                          Nodes
+                        </Text>
+                        {nodes.length === 0 ? (
+                          <Alert severity="info" title="No node series">
+                            Node rows need cAdvisor usage joined to kube_node_status_allocatable.
+                          </Alert>
+                        ) : (
+                          <InteractiveTable
+                            columns={nodeColumns}
+                            data={nodes}
+                            getRowId={(r) => `${r.environment ?? ''}\0${r.node}`}
+                            renderExpandedRow={(n) => (
+                              <Box padding={1.5} backgroundColor="canvas" borderRadius="default">
+                                <Stack
+                                  direction="row"
+                                  justifyContent="space-between"
+                                  alignItems="center"
+                                  wrap="wrap"
+                                  gap={2}
+                                >
+                                  <Stack direction="row" gap={3} wrap="wrap">
+                                    <Text variant="bodySmall" color="secondary" tabular>
+                                      CPU: {formatCores(n.cpuUsage)} / {formatCores(n.cpuAlloc)}
+                                    </Text>
+                                    <Text variant="bodySmall" color="secondary" tabular>
+                                      Memory: {formatBytes(n.memUsage)} / {formatBytes(n.memAlloc)}
+                                    </Text>
+                                    {n.storageUsage != null && n.storageLimit != null && (
+                                      <Text variant="bodySmall" color="secondary" tabular>
+                                        Storage: {formatBytes(n.storageUsage)} / {formatBytes(n.storageLimit)}
+                                      </Text>
+                                    )}
+                                    {n.podCount != null && n.podCount > 0 && (
+                                      <Text variant="bodySmall" color="secondary" tabular>
+                                        Pods: {n.podCount}
+                                      </Text>
+                                    )}
+                                  </Stack>
+                                </Stack>
+                              </Box>
+                            )}
+                          />
+                        )}
+                      </Stack>
+                    </Box>
+                  )}
+                </Stack>
+              )}
+            </DataState>
+          )}
+
+          {tab === 'rightsizing' && (
+            <DataState
+              loading={recsLoading}
+              error={recsError}
+              empty={recs != null && !recs.available}
+              emptyTitle="No recommendations"
+              emptyMessage={recs?.enablementNote || 'Need container metrics for this filter.'}
+              skeleton={<TableSkeleton rows={8} />}
+            >
+              {recs && recs.available && (
+                <Box
+                  padding={2}
+                  backgroundColor="secondary"
+                  borderColor="weak"
+                  borderStyle="solid"
+                  borderRadius="default"
+                >
+                  <Stack direction="column" gap={1.5}>
+                    {(gapFilter || workloadFilter) && (
+                      <Stack direction="row" gap={1} alignItems="center" wrap="wrap">
+                        {gapFilter && (
+                          <Button size="sm" variant="secondary" onClick={() => setGapFilter(null)}>
+                            Filter: {GAP_FILTER_LABELS[gapFilter]} ×
+                          </Button>
+                        )}
+                        {workloadFilter && (
+                          <Button size="sm" variant="secondary" onClick={() => updateParams({ workload: null })}>
+                            Workload: {workloadFilter} ×
+                          </Button>
+                        )}
+                      </Stack>
+                    )}
+                    <InteractiveTable
+                      columns={recColumns}
+                      data={filteredRecommendations}
+                      getRowId={(r) => recIdentity(r)}
+                      pageSize={15}
+                    />
+                  </Stack>
+                </Box>
+              )}
+              {selectedRec && (
+                <Drawer
+                  title={`${selectedRec.workloadName} / ${selectedRec.container}`}
+                  onClose={() => {
+                    setSelectedRecKey(null);
+                    setRecYamlProfile('burstable');
+                    setCopiedYaml(false);
+                  }}
+                >
+                  {(() => {
+                    const rec = recYamlProfile === 'guaranteed' ? selectedRec.guaranteed : selectedRec.burstable;
+                    return (
+                      <Stack direction="column" gap={2}>
+                        <RadioButtonGroup
+                          options={[
+                            { label: 'Burstable', value: 'burstable' as const },
+                            { label: 'Guaranteed', value: 'guaranteed' as const },
+                          ]}
+                          value={recYamlProfile}
+                          onChange={(v) => {
+                            setRecYamlProfile(v);
+                            setCopiedYaml(false);
+                          }}
+                        />
+                        <Text variant="bodySmall" color="secondary">
+                          {recYamlProfile === 'burstable'
+                            ? 'Burstable: requests are the p50 lower bound, limits are the peak-floored upper bound, so a startup burst still fits.'
+                            : 'Guaranteed sets request = limit = the p90 target. Reservations rise and the burst range collapses, so usage above the target will throttle. Memory still respects the observed peak.'}
+                        </Text>
+                        <Stack direction="row" gap={2} wrap="wrap">
+                          <Text variant="bodySmall" color="secondary" tabular>
+                            Replicas: {selectedRec.replicas}
+                          </Text>
+                          <Text variant="bodySmall" color="secondary" tabular>
+                            Throttled Rate:{' '}
+                            {selectedRec.observed.throttledRate > 0
+                              ? `${(selectedRec.observed.throttledRate * 100).toFixed(1)}%`
+                              : '0%'}
+                          </Text>
+                        </Stack>
+                        <table className={styles.comparisonTable}>
+                          <thead>
+                            <tr>
+                              <th>Resource</th>
+                              <th>Current Request</th>
+                              <th>Current Limit</th>
+                              <th>Observed P50 / P95 / Max</th>
+                              <th>Recommended Request</th>
+                              <th>Recommended Limit</th>
+                            </tr>
+                          </thead>
+                          <tbody>
+                            <tr>
+                              <td>CPU</td>
+                              <td>{formatCores(selectedRec.current.cpuReq)}</td>
+                              <td>{formatCores(selectedRec.current.cpuLim ?? 0)}</td>
+                              <td>
+                                {formatCores(selectedRec.observed.cpuP50)} / {formatCores(selectedRec.observed.cpuP95)}{' '}
+                                / {formatCores(selectedRec.observed.cpuMax)}
+                              </td>
+                              <td>{formatCores(rec.cpuReq)}</td>
+                              <td>{formatCores(rec.cpuLim ?? 0)}</td>
+                            </tr>
+                            <tr>
+                              <td>Memory</td>
+                              <td>{formatBytes(selectedRec.current.memReq)}</td>
+                              <td>{formatBytes(selectedRec.current.memLim)}</td>
+                              <td>
+                                {formatBytes(selectedRec.observed.memP50)} / {formatBytes(selectedRec.observed.memP95)}{' '}
+                                / {formatBytes(selectedRec.observed.memMax)}
+                              </td>
+                              <td>{formatBytes(rec.memReq)}</td>
+                              <td>{formatBytes(rec.memLim)}</td>
+                            </tr>
+                          </tbody>
+                        </table>
+                        {selectedRec.notes && selectedRec.notes.length > 0 && (
+                          <Alert severity="info" title="Recommendation notes">
+                            {selectedRec.notes.join(' ')}
+                          </Alert>
+                        )}
+                        <TextArea value={selectedYaml} readOnly rows={16} />
+                        {copyError && (
+                          <Alert severity="warning" title="Copy failed">
+                            {copyError}
+                          </Alert>
+                        )}
+                        <Stack direction="row" gap={1} wrap="wrap">
+                          <Button
+                            onClick={async () => {
+                              setCopyError(null);
+                              try {
+                                await navigator.clipboard.writeText(selectedYaml);
+                                setCopiedYaml(true);
+                              } catch {
+                                setCopiedYaml(false);
+                                setCopyError('Select and copy the YAML from the text area above.');
+                              }
+                            }}
+                          >
+                            {copiedYaml ? 'Copied' : 'Copy YAML'}
+                          </Button>
+                          <Button
+                            variant="secondary"
+                            onClick={() =>
+                              setPredict({
+                                namespace: selectedRec.namespace,
+                                resource: 'cpu',
+                                workload: selectedRec.workloadName,
+                                container: selectedRec.container,
+                                environment: selectedRec.environment || env || undefined,
+                              })
+                            }
+                          >
+                            Predict CPU
+                          </Button>
+                          <Button
+                            variant="secondary"
+                            onClick={() =>
+                              setPredict({
+                                namespace: selectedRec.namespace,
+                                resource: 'memory',
+                                workload: selectedRec.workloadName,
+                                container: selectedRec.container,
+                                environment: selectedRec.environment || env || undefined,
+                              })
+                            }
+                          >
+                            Predict Mem
+                          </Button>
+                          <Button
+                            variant="secondary"
+                            onClick={() =>
+                              appNavigate(
+                                `services/${encodeURIComponent(selectedRec.namespace)}/${encodeURIComponent(selectedRec.workloadName)}`,
+                                {
+                                  tab: 'backend',
+                                  ...(selectedRec.environment ? { environment: selectedRec.environment } : {}),
+                                }
+                              )
+                            }
+                          >
+                            Open service
+                          </Button>
+                        </Stack>
+                      </Stack>
+                    );
+                  })()}
+                </Drawer>
+              )}
+            </DataState>
+          )}
+
+          {predict && (
+            <Drawer
+              title={`Predict ${predict.resource.toUpperCase()} · ${predict.namespace}${predict.workload ? ` / ${predict.workload}` : ''}${predict.container ? ` (${predict.container})` : ''}`}
+              onClose={() => setPredict(null)}
+              size="lg"
+            >
+              <Stack direction="column" gap={2}>
+                <Stack direction="row" gap={2} alignItems="center" wrap="wrap">
+                  <InlineField label="Namespace" noMargin>
+                    <Combobox
+                      options={nsOptions.filter((o) => o.value)}
+                      value={predict.namespace}
+                      onChange={(v) => {
+                        if (v?.value) {
+                          setPredict({ namespace: v.value, resource: predict.resource });
+                        }
+                      }}
+                      placeholder="Namespace"
+                      width={28}
+                    />
+                  </InlineField>
+                  <RadioButtonGroup
+                    options={FORECAST_RESOURCE_OPTIONS}
+                    value={predict.resource}
+                    onChange={(v) => setPredict({ ...predict, resource: v })}
                   />
                 </Stack>
-              </Box>
-            )}
-            {selectedRec && (
-              <Drawer
-                title={`${selectedRec.workloadName} / ${selectedRec.container}`}
-                onClose={() => {
-                  setSelectedRecKey(null);
-                  setRecYamlProfile('burstable');
-                  setCopiedYaml(false);
-                }}
-              >
-                {(() => {
-                  const rec = recYamlProfile === 'guaranteed' ? selectedRec.guaranteed : selectedRec.burstable;
-                  return (
+
+                {toMs - fromMs < 2 * 60 * 60 * 1000 ? (
+                  <Alert severity="info" title="Widen the time range">
+                    <Stack direction="column" gap={1}>
+                      <Text variant="bodySmall">Predict needs at least 2 hours of history.</Text>
+                      <Stack direction="row" gap={1}>
+                        <Button
+                          size="sm"
+                          variant="secondary"
+                          onClick={() => updateParams({ from: 'now-24h', to: 'now' })}
+                        >
+                          Switch to 24h
+                        </Button>
+                        <Button
+                          size="sm"
+                          variant="secondary"
+                          onClick={() => updateParams({ from: 'now-7d', to: 'now' })}
+                        >
+                          Switch to 7d
+                        </Button>
+                      </Stack>
+                    </Stack>
+                  </Alert>
+                ) : (
+                  <DataState
+                    loading={(historyLoading && !history) || (forecastLoading && !forecast)}
+                    empty={
+                      !historyLoading &&
+                      !forecastLoading &&
+                      !historyError &&
+                      !forecastError &&
+                      history != null &&
+                      !history.available &&
+                      forecast != null &&
+                      !forecast.available
+                    }
+                    emptyTitle="No predict data"
+                    emptyMessage={forecast?.enablementNote || history?.enablementNote}
+                    skeleton={<TableSkeleton rows={4} />}
+                  >
                     <Stack direction="column" gap={2}>
-                      <RadioButtonGroup
-                        options={[
-                          { label: 'Burstable', value: 'burstable' as const },
-                          { label: 'Guaranteed', value: 'guaranteed' as const },
-                        ]}
-                        value={recYamlProfile}
-                        onChange={(v) => {
-                          setRecYamlProfile(v);
-                          setCopiedYaml(false);
-                        }}
-                      />
-                      <Text variant="bodySmall" color="secondary">
-                        {recYamlProfile === 'burstable'
-                          ? 'Burstable: requests are the p50 lower bound, limits are the peak-floored upper bound, so a startup burst still fits.'
-                          : 'Guaranteed sets request = limit = the p90 target. Reservations rise and the burst range collapses, so usage above the target will throttle. Memory still respects the observed peak.'}
-                      </Text>
-                      <Stack direction="row" gap={2} wrap="wrap">
-                        <Text variant="bodySmall" color="secondary" tabular>
-                          Replicas: {selectedRec.replicas}
-                        </Text>
-                        <Text variant="bodySmall" color="secondary" tabular>
-                          Throttled Rate:{' '}
-                          {selectedRec.observed.throttledRate > 0
-                            ? `${(selectedRec.observed.throttledRate * 100).toFixed(1)}%`
-                            : '0%'}
-                        </Text>
-                      </Stack>
-                      <table className={styles.comparisonTable}>
-                        <thead>
-                          <tr>
-                            <th>Resource</th>
-                            <th>Current Request</th>
-                            <th>Current Limit</th>
-                            <th>Observed P50 / P95 / Max</th>
-                            <th>Recommended Request</th>
-                            <th>Recommended Limit</th>
-                          </tr>
-                        </thead>
-                        <tbody>
-                          <tr>
-                            <td>CPU</td>
-                            <td>{formatCores(selectedRec.current.cpuReq)}</td>
-                            <td>{formatCores(selectedRec.current.cpuLim ?? 0)}</td>
-                            <td>
-                              {formatCores(selectedRec.observed.cpuP50)} / {formatCores(selectedRec.observed.cpuP95)} /{' '}
-                              {formatCores(selectedRec.observed.cpuMax)}
-                            </td>
-                            <td>{formatCores(rec.cpuReq)}</td>
-                            <td>{formatCores(rec.cpuLim ?? 0)}</td>
-                          </tr>
-                          <tr>
-                            <td>Memory</td>
-                            <td>{formatBytes(selectedRec.current.memReq)}</td>
-                            <td>{formatBytes(selectedRec.current.memLim)}</td>
-                            <td>
-                              {formatBytes(selectedRec.observed.memP50)} / {formatBytes(selectedRec.observed.memP95)} /{' '}
-                              {formatBytes(selectedRec.observed.memMax)}
-                            </td>
-                            <td>{formatBytes(rec.memReq)}</td>
-                            <td>{formatBytes(rec.memLim)}</td>
-                          </tr>
-                        </tbody>
-                      </table>
-                      {selectedRec.notes && selectedRec.notes.length > 0 && (
-                        <Alert severity="info" title="Recommendation notes">
-                          {selectedRec.notes.join(' ')}
+                      {forecastError ? (
+                        <Alert severity="error" title="Forecast unavailable">
+                          {forecastError}
                         </Alert>
+                      ) : (
+                        forecast?.available && (
+                          <>
+                            <Stack direction="row" gap={1} alignItems="center" wrap="wrap">
+                              <Text variant="bodySmall" color="secondary">
+                                Method: {forecast.methodLabel} ({forecast.method}). Not a billing forecast.
+                              </Text>
+                              {forecast.daysToRequest != null && (
+                                <Badge text={`~${forecast.daysToRequest.toFixed(1)}d to request`} color="orange" />
+                              )}
+                              {forecast.daysToLimit != null && (
+                                <Badge text={`~${forecast.daysToLimit.toFixed(1)}d to limit`} color="red" />
+                              )}
+                            </Stack>
+                            <Box
+                              padding={1.5}
+                              backgroundColor="secondary"
+                              borderColor="weak"
+                              borderStyle="solid"
+                              borderRadius="default"
+                            >
+                              <PredictChartPanel
+                                title={`${predict.resource.toUpperCase()} usage & linear projection`}
+                                series={forecast.series}
+                                unit={predict.resource === 'memory' ? 'bytes' : 'short'}
+                                fromMs={fromMs}
+                                toMs={toMs}
+                              />
+                            </Box>
+                          </>
+                        )
                       )}
-                      <TextArea value={selectedYaml} readOnly rows={16} />
-                      <Stack direction="row" gap={1} wrap="wrap">
-                        <Button
-                          onClick={() => {
-                            void navigator.clipboard.writeText(selectedYaml);
-                            setCopiedYaml(true);
-                          }}
-                        >
-                          {copiedYaml ? 'Copied' : 'Copy YAML'}
-                        </Button>
-                        <Button
-                          variant="secondary"
-                          onClick={() =>
-                            setPredict({
-                              namespace: selectedRec.namespace,
-                              resource: 'cpu',
-                              workload: selectedRec.workloadName,
-                              container: selectedRec.container,
-                            })
-                          }
-                        >
-                          Predict CPU
-                        </Button>
-                        <Button
-                          variant="secondary"
-                          onClick={() =>
-                            setPredict({
-                              namespace: selectedRec.namespace,
-                              resource: 'memory',
-                              workload: selectedRec.workloadName,
-                              container: selectedRec.container,
-                            })
-                          }
-                        >
-                          Predict Mem
-                        </Button>
-                        <Button
-                          variant="secondary"
-                          onClick={() =>
-                            appNavigate(
-                              `services/${encodeURIComponent(selectedRec.namespace)}/${encodeURIComponent(selectedRec.workloadName)}`,
-                              {
-                                tab: 'backend',
-                                ...(selectedRec.environment ? { environment: selectedRec.environment } : {}),
-                              }
-                            )
-                          }
-                        >
-                          Open service
-                        </Button>
-                      </Stack>
-                    </Stack>
-                  );
-                })()}
-              </Drawer>
-            )}
-          </DataState>
-        )}
-
-        {predict && (
-          <Drawer
-            title={`Predict ${predict.resource.toUpperCase()} · ${predict.namespace}${predict.workload ? ` / ${predict.workload}` : ''}${predict.container ? ` (${predict.container})` : ''}`}
-            onClose={() => setPredict(null)}
-            size="lg"
-          >
-            <Stack direction="column" gap={2}>
-              <Stack direction="row" gap={2} alignItems="center" wrap="wrap">
-                <InlineField label="Namespace" noMargin>
-                  <Combobox
-                    options={nsOptions.filter((o) => o.value)}
-                    value={predict.namespace}
-                    onChange={(v) => {
-                      if (v?.value) {
-                        setPredict({ namespace: v.value, resource: predict.resource });
-                      }
-                    }}
-                    placeholder="Namespace"
-                    width={28}
-                  />
-                </InlineField>
-                <RadioButtonGroup
-                  options={FORECAST_RESOURCE_OPTIONS}
-                  value={predict.resource}
-                  onChange={(v) => setPredict({ ...predict, resource: v })}
-                />
-              </Stack>
-
-              {toMs - fromMs < 2 * 60 * 60 * 1000 ? (
-                <Alert severity="info" title="Widen the time range">
-                  <Stack direction="column" gap={1}>
-                    <Text variant="bodySmall">Predict needs at least 2 hours of history.</Text>
-                    <Stack direction="row" gap={1}>
-                      <Button
-                        size="sm"
-                        variant="secondary"
-                        onClick={() => updateParams({ from: 'now-24h', to: 'now' })}
-                      >
-                        Switch to 24h
-                      </Button>
-                      <Button size="sm" variant="secondary" onClick={() => updateParams({ from: 'now-7d', to: 'now' })}>
-                        Switch to 7d
-                      </Button>
-                    </Stack>
-                  </Stack>
-                </Alert>
-              ) : (
-                <DataState
-                  loading={historyLoading || forecastLoading}
-                  empty={
-                    !historyError &&
-                    !forecastError &&
-                    history != null &&
-                    !history.available &&
-                    forecast != null &&
-                    !forecast.available
-                  }
-                  emptyTitle="No predict data"
-                  emptyMessage={forecast?.enablementNote || history?.enablementNote}
-                  skeleton={<TableSkeleton rows={4} />}
-                >
-                  <Stack direction="column" gap={2}>
-                    {forecastError ? (
-                      <Alert severity="error" title="Forecast unavailable">
-                        {forecastError}
-                      </Alert>
-                    ) : (
-                      forecast?.available && (
-                        <>
-                          <Stack direction="row" gap={1} alignItems="center" wrap="wrap">
-                            <Text variant="bodySmall" color="secondary">
-                              Method: {forecast.methodLabel} ({forecast.method}). Not a billing forecast.
-                            </Text>
-                            {forecast.daysToRequest != null && (
-                              <Badge text={`~${forecast.daysToRequest.toFixed(1)}d to request`} color="orange" />
-                            )}
-                            {forecast.daysToLimit != null && (
-                              <Badge text={`~${forecast.daysToLimit.toFixed(1)}d to limit`} color="red" />
-                            )}
-                          </Stack>
+                      {historyError ? (
+                        <Alert severity="error" title="History unavailable">
+                          {historyError}
+                        </Alert>
+                      ) : (
+                        history?.available && (
                           <Box
                             padding={1.5}
                             backgroundColor="secondary"
@@ -1254,53 +1324,30 @@ function Capacity() {
                             borderStyle="solid"
                             borderRadius="default"
                           >
-                            <PredictChartPanel
-                              title={`${predict.resource.toUpperCase()} usage & linear projection`}
-                              series={forecast.series}
-                              unit={predict.resource === 'memory' ? 'bytes' : 'short'}
-                              fromMs={fromMs}
-                              toMs={toMs}
-                            />
+                            <Stack direction="column" gap={1}>
+                              <PredictChartPanel
+                                title="Historical usage vs request / limit"
+                                series={historyForResource}
+                                unit={predict.resource === 'memory' ? 'bytes' : 'short'}
+                                fromMs={fromMs}
+                                toMs={toMs}
+                              />
+                              {history.note && (
+                                <Text variant="bodySmall" color="secondary">
+                                  {history.note}
+                                </Text>
+                              )}
+                            </Stack>
                           </Box>
-                        </>
-                      )
-                    )}
-                    {historyError ? (
-                      <Alert severity="error" title="History unavailable">
-                        {historyError}
-                      </Alert>
-                    ) : (
-                      history?.available && (
-                        <Box
-                          padding={1.5}
-                          backgroundColor="secondary"
-                          borderColor="weak"
-                          borderStyle="solid"
-                          borderRadius="default"
-                        >
-                          <Stack direction="column" gap={1}>
-                            <PredictChartPanel
-                              title="Historical usage vs request / limit"
-                              series={historyForResource}
-                              unit={predict.resource === 'memory' ? 'bytes' : 'short'}
-                              fromMs={fromMs}
-                              toMs={toMs}
-                            />
-                            {history.note && (
-                              <Text variant="bodySmall" color="secondary">
-                                {history.note}
-                              </Text>
-                            )}
-                          </Stack>
-                        </Box>
-                      )
-                    )}
-                  </Stack>
-                </DataState>
-              )}
-            </Stack>
-          </Drawer>
-        )}
+                        )
+                      )}
+                    </Stack>
+                  </DataState>
+                )}
+              </Stack>
+            </Drawer>
+          )}
+        </div>
       </Stack>
     </PluginPage>
   );

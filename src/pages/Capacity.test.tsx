@@ -298,7 +298,7 @@ describe('Capacity page', () => {
 
     fireEvent.click(screen.getByRole('button', { name: 'Copy YAML' }));
     expect(navigator.clipboard.writeText).toHaveBeenCalledWith('guaranteed-patch');
-    expect(screen.getByRole('button', { name: 'Copied' })).toBeInTheDocument();
+    expect(await screen.findByRole('button', { name: 'Copied' })).toBeInTheDocument();
   });
 
   it('shows < 2h alert with Switch to 24h in Predict drawer', async () => {
