@@ -62,7 +62,7 @@ export function NamespaceCapacityBlock({
           type="button"
           className={styles.link}
           onClick={() => {
-            const params: Record<string, string> = { namespace, histNs: namespace };
+            const params: Record<string, string> = { namespace };
             if (environment) {
               params.environment = environment;
             }

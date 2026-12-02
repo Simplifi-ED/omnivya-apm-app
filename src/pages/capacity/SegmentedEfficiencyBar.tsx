@@ -16,7 +16,7 @@ function pct(v: number): string {
   return `${Math.round(v * 100)}%`;
 }
 
-/** Population efficiency bar: under (green) / ok (orange) / over (red). */
+/** Population efficiency bar: under (orange) / ok (green) / over (red). */
 export function SegmentedEfficiencyBar({ label, band, noData }: Props) {
   const styles = useStyles2(getStyles);
   const under = Math.max(0, band?.under ?? 0);
@@ -91,8 +91,8 @@ const getStyles = (theme: GrafanaTheme2) => ({
     display: flex;
     align-items: center;
     justify-content: center;
-    background: ${theme.colors.success.main};
-    color: ${theme.colors.success.contrastText};
+    background: ${theme.colors.warning.main};
+    color: ${theme.colors.warning.contrastText};
     font-size: ${typographyFontSize(theme, 'sm')};
     font-weight: ${theme.typography.fontWeightMedium};
     font-variant-numeric: tabular-nums;
@@ -102,8 +102,8 @@ const getStyles = (theme: GrafanaTheme2) => ({
     display: flex;
     align-items: center;
     justify-content: center;
-    background: ${theme.colors.warning.main};
-    color: ${theme.colors.warning.contrastText};
+    background: ${theme.colors.success.main};
+    color: ${theme.colors.success.contrastText};
     font-size: ${typographyFontSize(theme, 'sm')};
     font-weight: ${theme.typography.fontWeightMedium};
     font-variant-numeric: tabular-nums;

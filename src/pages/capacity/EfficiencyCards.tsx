@@ -107,10 +107,10 @@ const getStyles = (theme: GrafanaTheme2) => ({
     display: inline-block;
   `,
   dotUnder: css`
-    background: ${theme.colors.success.main};
+    background: ${theme.colors.warning.main};
   `,
   dotOk: css`
-    background: ${theme.colors.warning.main};
+    background: ${theme.colors.success.main};
   `,
   dotOver: css`
     background: ${theme.colors.error.main};

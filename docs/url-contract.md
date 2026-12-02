@@ -67,11 +67,12 @@ and follow the same stability promise as the shared params above.
 
 ### Capacity (`/capacity`)
 
-| Param         | Values                                                         | Meaning                                              |
-| ------------- | -------------------------------------------------------------- | ---------------------------------------------------- |
-| `namespace`   | namespace name                                                 | Optional fleet filter (Combobox).                    |
-| `environment` | cluster name                                                   | Same as shared `environment` (Combobox).             |
-| `capTab`      | `overview` \| `namespaces` \| `nodes` \| `rightsizing`         | Active Capacity tab (`overview` when omitted).       |
+| Param         | Values                                                 | Meaning                                                                        |
+| ------------- | ------------------------------------------------------ | ------------------------------------------------------------------------------ |
+| `namespace`   | namespace name                                         | Optional fleet filter (Combobox).                                              |
+| `environment` | cluster name                                           | Same as shared `environment` (Combobox).                                       |
+| `workload`    | workload / service name                                | Optional right-sizing filter; auto-opens drawer if one recommendation matches. |
+| `capTab`      | `overview` \| `namespaces` \| `nodes` \| `rightsizing` | Active Capacity tab (`overview` when omitted).                                 |
 
 Predict opens as a drawer from a namespace/node row (Combobox scope). History/Forecast tabs and `histNs` are removed.
 

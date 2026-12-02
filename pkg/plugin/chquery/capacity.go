@@ -259,10 +259,6 @@ func CapacityLedgerSQL(namespace, env string, from, to time.Time) string {
 	ctrE := capacityContainerExpr()
 	clE := capacityClusterExpr()
 	nodeE := capacityNodeExpr()
-	win := float64(CapacityUsageLookbackSec)
-	if d := to.Sub(from).Seconds(); d > 1 {
-		win = d
-	}
 
 	return fmt.Sprintf(`
 SELECT
@@ -271,13 +267,13 @@ SELECT
   container,
   k8s_cluster_name,
   nullIf(anyIf(node, node != ''), '') AS node,
-  greatest(sumIf(inc, MetricName = %s), 0) / %g AS usage_cpu,
+  greatest(sumIf(inc, MetricName = %s), 0) / greatest(dateDiff('second', minIf(TimeUnix, MetricName = %s), maxIf(TimeUnix, MetricName = %s)), 1) AS usage_cpu,
   argMaxIf(Value, TimeUnix, MetricName = %s) AS usage_mem,
   argMaxIf(Value, TimeUnix, MetricName = %s AND Attributes['resource'] = 'cpu') AS req_cpu,
   argMaxIf(Value, TimeUnix, MetricName = %s AND Attributes['resource'] = 'memory') AS req_mem,
   argMaxIf(Value, TimeUnix, MetricName = %s AND Attributes['resource'] = 'cpu') AS lim_cpu,
   argMaxIf(Value, TimeUnix, MetricName = %s AND Attributes['resource'] = 'memory') AS lim_mem,
-  greatest(sumIf(inc, MetricName = %s), 0) / %g AS thr_rate,
+  greatest(sumIf(inc, MetricName = %s), 0) / greatest(dateDiff('second', minIf(TimeUnix, MetricName = %s), maxIf(TimeUnix, MetricName = %s)), 1) AS thr_rate,
   countIf(MetricName = %s) > 0 AS has_usage_cpu,
   countIf(MetricName = %s) > 0 AS has_usage_mem,
   countIf(MetricName = %s AND Attributes['resource'] = 'cpu') > 0 AS has_req_cpu,
@@ -330,13 +326,13 @@ FROM (
 )
 GROUP BY namespace, pod, container, k8s_cluster_name
 HAVING container != '' AND container != 'POD'`,
-		q(MetricContainerCPUUsage), win,
+		q(MetricContainerCPUUsage), q(MetricContainerCPUUsage), q(MetricContainerCPUUsage),
 		q(MetricContainerMemoryWorkingSet),
 		q(MetricKubePodResourceRequests),
 		q(MetricKubePodResourceRequests),
 		q(MetricKubePodResourceLimits),
 		q(MetricKubePodResourceLimits),
-		q(MetricContainerCPUThrottled), win,
+		q(MetricContainerCPUThrottled), q(MetricContainerCPUThrottled), q(MetricContainerCPUThrottled),
 		q(MetricContainerCPUUsage),
 		q(MetricContainerMemoryWorkingSet),
 		q(MetricKubePodResourceRequests),
@@ -467,6 +463,7 @@ WHERE MetricName = %s
   AND (%s)
   AND (%s)
 GROUP BY namespace, pod, owner_kind, owner_name, k8s_cluster_name
+ORDER BY namespace, pod, k8s_cluster_name
 LIMIT 10000`,
 		capacityNamespaceExpr(),
 		capacityPodExpr(),
@@ -510,7 +507,9 @@ SELECT
   argMaxIf(req_cpu, bucket, has_req_cpu) AS req_cpu,
   argMaxIf(req_mem, bucket, has_req_mem) AS req_mem,
   argMaxIf(lim_cpu, bucket, has_lim_cpu) AS lim_cpu,
-  argMaxIf(lim_mem, bucket, has_lim_mem) AS lim_mem
+  argMaxIf(lim_mem, bucket, has_lim_mem) AS lim_mem,
+  count(cpu_rate) > 0 AS has_cpu,
+  count(mem_val) > 0 AS has_mem
 FROM (
   SELECT
     namespace,
@@ -518,9 +517,9 @@ FROM (
     container,
     k8s_cluster_name,
     bucket,
-    %s AS cpu_rate,
-    argMaxIf(Value, TimeUnix, MetricName = %s) AS mem_val,
-    maxIf(Value, MetricName = %s) AS mem_max,
+    if(countIf(MetricName = %s) > 0, %s, NULL) AS cpu_rate,
+    if(countIf(MetricName = %s) > 0, argMaxIf(Value, TimeUnix, MetricName = %s), NULL) AS mem_val,
+    if(countIf(MetricName = %s) > 0, maxIf(Value, MetricName = %s), NULL) AS mem_max,
     %s AS thr_rate,
     argMaxIf(Value, TimeUnix, MetricName = %s AND Attributes['resource'] = 'cpu') AS req_cpu,
     argMaxIf(Value, TimeUnix, MetricName = %s AND Attributes['resource'] = 'memory') AS req_mem,
@@ -578,10 +577,11 @@ FROM (
   HAVING container != '' AND container != 'POD'
 )
 GROUP BY namespace, pod, container, k8s_cluster_name
+ORDER BY namespace, pod, container, k8s_cluster_name
 LIMIT 5000`,
-		capacityCounterRateSQL(q(MetricContainerCPUUsage), bucket),
-		q(MetricContainerMemoryWorkingSet),
-		q(MetricContainerMemoryWorkingSet),
+		q(MetricContainerCPUUsage), capacityCounterRateSQL(q(MetricContainerCPUUsage), bucket),
+		q(MetricContainerMemoryWorkingSet), q(MetricContainerMemoryWorkingSet),
+		q(MetricContainerMemoryWorkingSet), q(MetricContainerMemoryWorkingSet),
 		capacityCounterRateSQL(q(MetricContainerCPUThrottled), bucket),
 		q(MetricKubePodResourceRequests),
 		q(MetricKubePodResourceRequests),
@@ -838,7 +838,6 @@ func accumulateCapacityRow(
 		sumMemReq = r.ReqMem
 		ns.reqMem += r.ReqMem
 	}
-	hasUsage := r.HasUsageCPU || r.HasUsageMem || r.UsageCPU > 0 || r.UsageMem > 0
 	if r.HasReqCPU {
 		w := math.Max(r.ReqCPU-r.UsageCPU, 0)
 		ns.wasteCPU += w
@@ -853,6 +852,16 @@ func accumulateCapacityRow(
 			*topMem = append(*topMem, capacityWasteRow{r.Namespace, r.Pod, r.Container, r.Cluster, w})
 		}
 	}
+	accumulateContainerGaps(r, labels, rm)
+	return sumCPUUsage, sumMemUsage, sumCPUReq, sumMemReq
+}
+
+func accumulateContainerGaps(
+	r CapacityContainerIdentity,
+	labels map[string]string,
+	rm map[string][]queries.PromResult,
+) {
+	hasUsage := r.HasUsageCPU || r.HasUsageMem || r.UsageCPU > 0 || r.UsageMem > 0
 	if hasUsage && !r.HasReqCPU {
 		rm["gapMissingReqCpu"] = append(rm["gapMissingReqCpu"], promMetric(labels, 1))
 	}
@@ -871,16 +880,25 @@ func accumulateCapacityRow(
 	if r.HasReqMem && !r.HasUsageMem && r.UsageMem == 0 {
 		rm["gapReservedMem"] = append(rm["gapReservedMem"], promMetric(labels, 1))
 	}
-	if r.HasReqCPU && r.UsageCPU > r.ReqCPU {
-		rm["underCpu"] = append(rm["underCpu"], promMetric(labels, r.UsageCPU-r.ReqCPU))
+	if v, ok := underProvisionedSeverity(r.HasReqCPU, r.ReqCPU, r.HasLimCPU, r.LimCPU, r.UsageCPU); ok {
+		rm["underCpu"] = append(rm["underCpu"], promMetric(labels, v))
 	}
-	if r.HasReqMem && r.UsageMem > r.ReqMem {
-		rm["underMem"] = append(rm["underMem"], promMetric(labels, r.UsageMem-r.ReqMem))
+	if v, ok := underProvisionedSeverity(r.HasReqMem, r.ReqMem, r.HasLimMem, r.LimMem, r.UsageMem); ok {
+		rm["underMem"] = append(rm["underMem"], promMetric(labels, v))
 	}
 	if r.HasThrottle && r.Throttled > 0 {
 		rm["throttled"] = append(rm["throttled"], promMetric(labels, r.Throttled))
 	}
-	return sumCPUUsage, sumMemUsage, sumCPUReq, sumMemReq
+}
+
+func underProvisionedSeverity(hasReq bool, req float64, hasLim bool, lim float64, usage float64) (float64, bool) {
+	if hasReq && usage > req {
+		return usage - req, true
+	}
+	if hasLim && lim > 0 && usage/lim >= 0.85 {
+		return usage / lim, true
+	}
+	return 0, false
 }
 
 func emitCapacityNamespaceGaps(rm map[string][]queries.PromResult, nsMap map[string]*capacityNsAgg) {
@@ -1078,6 +1096,19 @@ type CapacityRecRow struct {
 	ReqMem    float64
 	LimCPU    float64
 	LimMem    float64
+	HasCPU    bool
+	HasMem    bool
+}
+
+func parseCapacityBool(v any) bool {
+	switch t := v.(type) {
+	case bool:
+		return t
+	case uint8:
+		return t > 0
+	default:
+		return ParseFloat(v) > 0
+	}
 }
 
 // ParseCapacityRecRows maps CapacityRecsBucketSQL output.
@@ -1107,6 +1138,8 @@ func ParseCapacityRecRows(rows []map[string]any) []CapacityRecRow {
 			ReqMem:    ParseFloat(r["req_mem"]),
 			LimCPU:    ParseFloat(r["lim_cpu"]),
 			LimMem:    ParseFloat(r["lim_mem"]),
+			HasCPU:    parseCapacityBool(r["has_cpu"]),
+			HasMem:    parseCapacityBool(r["has_mem"]),
 		})
 	}
 	return out

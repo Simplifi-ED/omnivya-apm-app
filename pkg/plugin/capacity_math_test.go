@@ -789,4 +789,166 @@ func TestFinalizeCase1Golden(t *testing.T) {
 	if rec.YAMLPatchGuaranteed != wantGuaranteed {
 		t.Fatalf("guaranteed patch:\ngot:\n%s\nwant:\n%s", rec.YAMLPatchGuaranteed, wantGuaranteed)
 	}
+	// ReclaimableMonthlyUSD is measured against Burstable.CPUReq / MemReq (not Observed P95).
+	cpuHour, memHour := capacityCostRates(queriesCapacityRates{})
+	wantReclaim := roundTo(monthlyUSD(1-rec.Burstable.CPUReq, 5e8-rec.Burstable.MemReq, cpuHour, memHour), 2)
+	if rec.ReclaimableMonthlyUSD != wantReclaim {
+		t.Fatalf("ReclaimableMonthlyUSD = %v, want %v (burstable=%+v)", rec.ReclaimableMonthlyUSD, wantReclaim, rec.Burstable)
+	}
+	if rec.DeficitMonthlyUSD != 0 {
+		t.Fatalf("DeficitMonthlyUSD = %v, want 0", rec.DeficitMonthlyUSD)
+	}
+}
+
+func TestCapacityPromQLBuilders_IncludeClusterNameAndLimitRisk(t *testing.T) {
+	t.Parallel()
+	for name, q := range map[string]string{
+		"wasteByNs":   capacityWasteByNamespace("r", "u"),
+		"wasteTopk":   capacityWasteTopk("r", "u", 5),
+		"missingReq":  capacityMissingRequestContainers("u", "r"),
+		"reserved":    capacityReservedWithoutUsageContainers("r", "u"),
+		"overReq":     capacityOverRequestedCount("r", "u"),
+		"underProv":   capacityUnderProvisionedContainers("u", "r", "l"),
+	} {
+		if !strings.Contains(q, "k8s_cluster_name") {
+			t.Errorf("%s query missing k8s_cluster_name: %s", name, q)
+		}
+	}
+	under := capacityUnderProvisionedContainers("u", "r", "l")
+	if !strings.Contains(under, ">= 0.85") {
+		t.Errorf("underProvisioned query missing >= 0.85 limit check: %s", under)
+	}
+}
+
+func TestAggregateRecommendations_MultiClusterAndActiveReplicas(t *testing.T) {
+	t.Parallel()
+	const mi = 1024 * 1024
+	a := &App{}
+	c1Pod1 := map[string]string{"namespace": "demo", "pod": "web-1", "container": "web", "k8s_cluster_name": "prod-a"}
+	c1Pod2 := map[string]string{"namespace": "demo", "pod": "web-2", "container": "web", "k8s_cluster_name": "prod-a"}
+	c1Old := map[string]string{"namespace": "demo", "pod": "web-old", "container": "web", "k8s_cluster_name": "prod-a"}
+	c2Pod1 := map[string]string{"namespace": "demo", "pod": "web-1", "container": "web", "k8s_cluster_name": "prod-b"}
+
+	rm := map[string][]queries.PromResult{
+		"cpuP50": {
+			{Metric: c1Pod1, Value: queries.NewPromValue(0, "0.1")},
+			{Metric: c1Pod2, Value: queries.NewPromValue(0, "0.1")},
+			{Metric: c1Old, Value: queries.NewPromValue(0, "0.1")},
+			{Metric: c2Pod1, Value: queries.NewPromValue(0, "0.2")},
+		},
+		"cpuP90": {
+			{Metric: c1Pod1, Value: queries.NewPromValue(0, "0.15")},
+			{Metric: c1Pod2, Value: queries.NewPromValue(0, "0.15")},
+			{Metric: c1Old, Value: queries.NewPromValue(0, "0.15")},
+			{Metric: c2Pod1, Value: queries.NewPromValue(0, "0.25")},
+		},
+		"cpuP95": {
+			{Metric: c1Pod1, Value: queries.NewPromValue(0, "0.2")},
+			{Metric: c1Pod2, Value: queries.NewPromValue(0, "0.2")},
+			{Metric: c1Old, Value: queries.NewPromValue(0, "0.2")},
+			{Metric: c2Pod1, Value: queries.NewPromValue(0, "0.3")},
+		},
+		"cpuMax": {
+			{Metric: c1Pod1, Value: queries.NewPromValue(0, "0.3")},
+			{Metric: c1Pod2, Value: queries.NewPromValue(0, "0.3")},
+			{Metric: c1Old, Value: queries.NewPromValue(0, "0.3")},
+			{Metric: c2Pod1, Value: queries.NewPromValue(0, "0.4")},
+		},
+		"memP50": {
+			{Metric: c1Pod1, Value: queries.NewPromValue(0, fmt.Sprint(64*mi))},
+			{Metric: c2Pod1, Value: queries.NewPromValue(0, fmt.Sprint(128*mi))},
+		},
+		"memP90": {
+			{Metric: c1Pod1, Value: queries.NewPromValue(0, fmt.Sprint(96*mi))},
+			{Metric: c2Pod1, Value: queries.NewPromValue(0, fmt.Sprint(192*mi))},
+		},
+		"memP95": {
+			{Metric: c1Pod1, Value: queries.NewPromValue(0, fmt.Sprint(112*mi))},
+			{Metric: c2Pod1, Value: queries.NewPromValue(0, fmt.Sprint(224*mi))},
+		},
+		"memMax": {
+			{Metric: c1Pod1, Value: queries.NewPromValue(0, fmt.Sprint(128*mi))},
+			{Metric: c2Pod1, Value: queries.NewPromValue(0, fmt.Sprint(256*mi))},
+		},
+		// Only active pods appear in instant cpuReq/throttled queries; web-old is historical churn.
+		"cpuReq": {
+			{Metric: c1Pod1, Value: queries.NewPromValue(0, "1")},
+			{Metric: c1Pod2, Value: queries.NewPromValue(0, "1")},
+			{Metric: c2Pod1, Value: queries.NewPromValue(0, "1")},
+		},
+		"throttled": {
+			{Metric: c1Pod1, Value: queries.NewPromValue(0, "0.02")},
+			{Metric: c2Pod1, Value: queries.NewPromValue(0, "0.05")},
+		},
+		"podOwner": {
+			{Metric: map[string]string{"namespace": "demo", "pod": "web-1", "owner_kind": "Deployment", "owner_name": "web", "k8s_cluster_name": "prod-a"}, Value: queries.NewPromValue(0, "1")},
+			{Metric: map[string]string{"namespace": "demo", "pod": "web-2", "owner_kind": "Deployment", "owner_name": "web", "k8s_cluster_name": "prod-a"}, Value: queries.NewPromValue(0, "1")},
+			{Metric: map[string]string{"namespace": "demo", "pod": "web-old", "owner_kind": "Deployment", "owner_name": "web", "k8s_cluster_name": "prod-a"}, Value: queries.NewPromValue(0, "1")},
+			{Metric: map[string]string{"namespace": "demo", "pod": "web-1", "owner_kind": "Deployment", "owner_name": "web", "k8s_cluster_name": "prod-b"}, Value: queries.NewPromValue(0, "1")},
+		},
+	}
+	out := a.aggregateRecommendations(rm, "", 7*24*time.Hour)
+	if len(out.Recommendations) != 2 {
+		t.Fatalf("expected 2 cluster recommendations, got %d: %+v", len(out.Recommendations), out.Recommendations)
+	}
+	byEnv := map[string]WorkloadRecommendation{}
+	for _, r := range out.Recommendations {
+		byEnv[r.Environment] = r
+	}
+	if byEnv["prod-a"].Replicas != 2 {
+		t.Fatalf("prod-a replicas = %d, want 2 (historical churn must not inflate)", byEnv["prod-a"].Replicas)
+	}
+	if byEnv["prod-a"].Observed.ThrottledRate != 0.02 || byEnv["prod-b"].Observed.ThrottledRate != 0.05 {
+		t.Fatalf("throttle rates must stay separated by cluster: a=%v b=%v", byEnv["prod-a"].Observed.ThrottledRate, byEnv["prod-b"].Observed.ThrottledRate)
+	}
+	if byEnv["prod-a"].Observed.MemP95 == byEnv["prod-b"].Observed.MemP95 {
+		t.Fatalf("memory quantiles must stay separated by cluster")
+	}
+}
+
+func TestForecastSlope_NoisyLastSampleDoesNotInvertDaysToRequest(t *testing.T) {
+	t.Parallel()
+	baseMs := int64(1_700_000_000_000)
+	// Steady upward trend with a noisy spike at the last sample (still below request=100).
+	pts := []struct {
+		T int64
+		V float64
+	}{
+		{baseMs + 0*3600_000, 10},
+		{baseMs + 1*3600_000, 20},
+		{baseMs + 2*3600_000, 30},
+		{baseMs + 3*3600_000, 40},
+		{baseMs + 4*3600_000, 50},
+		{baseMs + 5*3600_000, 85}, // noisy last sample
+	}
+	horizon := float64((7 * 24 * time.Hour).Seconds())
+	_, slope, ok := chquery.LinearForecast(pts, horizon)
+	if !ok || slope <= 0 {
+		t.Fatalf("expected positive OLS slope, got ok=%v slope=%v", ok, slope)
+	}
+	daysToReq, daysToLim := forecastDaysToBounds(slope, 85, 100, 200)
+	if daysToReq == nil || *daysToReq <= 0 {
+		t.Fatalf("expected positive daysToRequest, got %v", daysToReq)
+	}
+	if daysToLim == nil || *daysToLim <= *daysToReq {
+		t.Fatalf("expected daysToLimit > daysToRequest, got lim=%v req=%v", daysToLim, daysToReq)
+	}
+}
+
+func TestCapacityRecsCHToResultMap_OmitsZeroManufacturedQuantiles(t *testing.T) {
+	t.Parallel()
+	rm := capacityRecsCHToResultMap(
+		[]chquery.CapacityRecRow{{
+			Namespace: "demo", Pod: "mem-only", Container: "app", Cluster: "prod",
+			HasCPU: false, CPUP50: 0, CPUP90: 0, CPUP95: 0, CPUMax: 0,
+			HasMem: true, MemP50: 64 * 1024 * 1024, MemP90: 96 * 1024 * 1024, MemP95: 112 * 1024 * 1024, MemMax: 128 * 1024 * 1024,
+		}},
+		nil,
+	)
+	if len(rm["cpuP50"]) != 0 || len(rm["cpuP95"]) != 0 {
+		t.Fatalf("expected no cpu quantiles when HasCPU=false, got %+v", rm["cpuP50"])
+	}
+	if len(rm["memP50"]) != 1 || len(rm["memP95"]) != 1 {
+		t.Fatalf("expected mem quantiles when HasMem=true, got %+v", rm["memP50"])
+	}
 }

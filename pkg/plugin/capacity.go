@@ -461,8 +461,8 @@ func (a *App) queryCapacityProm(ctx context.Context, namespace, env string, at t
 		{"gapReservedCpu", capacityReservedWithoutUsageContainers(cpuReq, cpuUsage)},
 		{"gapReservedMem", capacityReservedWithoutUsageContainers(memReq, memUsage)},
 		// Container-level under/throttle series: gap counts + top risk from one round-trip each.
-		{"underCpu", capacityUnderProvisionedContainers(cpuUsage, cpuReq)},
-		{"underMem", capacityUnderProvisionedContainers(memUsage, memReq)},
+		{"underCpu", capacityUnderProvisionedContainers(cpuUsage, cpuReq, cpuLim)},
+		{"underMem", capacityUnderProvisionedContainers(memUsage, memReq, memLim)},
 		{"throttled", capacityThrottledContainers(ctr, scope)},
 		{"overReqCpu", capacityOverRequestedCount(cpuReq, cpuUsage)},
 		{"overReqMem", capacityOverRequestedCount(memReq, memUsage)},
@@ -1075,43 +1075,43 @@ func capacityResourceExpr(metric, resource string, ctr otelconfig.ContainerMetri
 
 func capacityWasteByNamespace(reqExpr, usageExpr string) string {
 	return fmt.Sprintf(
-		`sum by (namespace) (clamp_min((%s) - on (namespace, pod, container) group_left() (%s), 0))`,
+		`sum by (namespace, k8s_cluster_name) (clamp_min((%s) - on (namespace, pod, container, k8s_cluster_name) group_left() (%s), 0))`,
 		reqExpr, usageExpr,
 	)
 }
 
 func capacityWasteTopk(reqExpr, usageExpr string, k int) string {
 	return fmt.Sprintf(
-		`topk(%d, clamp_min((%s) - on (namespace, pod, container) group_left() (%s), 0))`,
+		`topk(%d, clamp_min((%s) - on (namespace, pod, container, k8s_cluster_name) group_left() (%s), 0))`,
 		k, reqExpr, usageExpr,
 	)
 }
 
 func capacityMissingRequestContainers(usageExpr, reqExpr string) string {
 	return fmt.Sprintf(
-		`count by (namespace, pod, container) (%s) unless on (namespace, pod, container) count by (namespace, pod, container) (%s)`,
+		`count by (namespace, pod, container, k8s_cluster_name) (%s) unless on (namespace, pod, container, k8s_cluster_name) count by (namespace, pod, container, k8s_cluster_name) (%s)`,
 		usageExpr, reqExpr,
 	)
 }
 
 func capacityReservedWithoutUsageContainers(reqExpr, usageExpr string) string {
 	return fmt.Sprintf(
-		`count by (namespace, pod, container) (%s) unless on (namespace, pod, container) count by (namespace, pod, container) (%s)`,
+		`count by (namespace, pod, container, k8s_cluster_name) (%s) unless on (namespace, pod, container, k8s_cluster_name) count by (namespace, pod, container, k8s_cluster_name) (%s)`,
 		reqExpr, usageExpr,
 	)
 }
 
 func capacityOverRequestedCount(reqExpr, usageExpr string) string {
 	return fmt.Sprintf(
-		`count(clamp_min((%s) - on (namespace, pod, container) group_left() (%s), 0) > 0)`,
+		`count(clamp_min((%s) - on (namespace, pod, container, k8s_cluster_name) group_left() (%s), 0) > 0)`,
 		reqExpr, usageExpr,
 	)
 }
 
-func capacityUnderProvisionedContainers(usageExpr, reqExpr string) string {
+func capacityUnderProvisionedContainers(usageExpr, reqExpr, limExpr string) string {
 	return fmt.Sprintf(
-		`clamp_min((%s) - on (namespace, pod, container) group_left() (%s), 0) > 0`,
-		usageExpr, reqExpr,
+		`(clamp_min((%s) - on (namespace, pod, container, k8s_cluster_name) group_left() (%s), 0) > 0) or (((%s) / on (namespace, pod, container, k8s_cluster_name) group_left() ((%s) > 0)) >= 0.85)`,
+		usageExpr, reqExpr, usageExpr, limExpr,
 	)
 }
 
@@ -1205,7 +1205,7 @@ func containerRowsFromResults(rs []queries.PromResult, kind string) []CapacityCo
 }
 
 func riskRowsFromResults(underCPU, underMem, throttled []queries.PromResult) []CapacityContainerRow {
-	type key struct{ ns, pod, ctr string }
+	type key struct{ ns, pod, ctr, cluster string }
 	seen := map[key]*CapacityContainerRow{}
 	add := func(rs []queries.PromResult, risk string) {
 		for _, r := range rs {
@@ -1215,14 +1215,15 @@ func riskRowsFromResults(underCPU, underMem, throttled []queries.PromResult) []C
 			if ns == "" {
 				continue
 			}
-			k := key{ns: ns, pod: pod, ctr: ctr}
+			cluster := r.Metric["k8s_cluster_name"]
+			k := key{ns: ns, pod: pod, ctr: ctr, cluster: cluster}
 			row := seen[k]
 			if row == nil {
 				row = &CapacityContainerRow{
 					Namespace:   ns,
 					Pod:         pod,
 					Container:   ctr,
-					Environment: r.Metric["k8s_cluster_name"],
+					Environment: cluster,
 					Risk:        risk,
 				}
 				seen[k] = row
@@ -1290,12 +1291,8 @@ func (a *App) queryRecommendations(ctx context.Context, namespace, env string, f
 	ctr := a.otelCfg.Runtime.Container
 	scope := capacityScope(namespace, env, a.otelCfg.Labels.DeploymentEnv)
 	window := max(to.Sub(from), time.Hour)
-	memMetric := ctr.MemoryWorkingSet
-	if memMetric == "" {
-		memMetric = ctr.MemoryUsage
-	}
 	cpuRate := capacityCPUUsageExpr(ctr, scope)
-	memUsage := fmt.Sprintf(`sum by (namespace, pod, container) (%s{%s})`, memMetric, scope)
+	memUsage := capacityMemUsageExpr(ctr, scope)
 	cpuReq := capacityResourceExpr(ctr.ResourceReqs, "cpu", ctr, scope)
 	memReq := capacityResourceExpr(ctr.ResourceReqs, "memory", ctr, scope)
 	cpuLim := capacityResourceExpr(ctr.ResourceLimits, "cpu", ctr, scope)
@@ -1315,7 +1312,7 @@ func (a *App) queryRecommendations(ctx context.Context, namespace, env string, f
 		{"memReq", memReq},
 		{"cpuLim", cpuLim},
 		{"memLim", memLim},
-		{"throttled", fmt.Sprintf(`sum by (namespace, pod, container) (rate(%s{%s}[%s]))`, ctr.CPUThrottled, scope, capacityLookback)},
+		{"throttled", fmt.Sprintf(`sum by (namespace, pod, container, k8s_cluster_name) (rate(%s{%s}[%s]))`, ctr.CPUThrottled, scope, capacityLookback)},
 		{"podOwner", fmt.Sprintf(`%s{%s}`, ctr.PodOwner, namespaceOnlyScope(namespace))},
 		{"jobOwner", fmt.Sprintf(`kube_job_owner{%s}`, namespaceOnlyScope(namespace))},
 	}
@@ -1401,14 +1398,18 @@ func capacityRecsCHToResultMap(rows []chquery.CapacityRecRow, owners []chquery.C
 		labels := map[string]string{
 			"namespace": r.Namespace, "pod": r.Pod, "container": r.Container, "k8s_cluster_name": r.Cluster,
 		}
-		rm["cpuP95"] = append(rm["cpuP95"], capacityPromMetric(labels, r.CPUP95))
-		rm["cpuP90"] = append(rm["cpuP90"], capacityPromMetric(labels, r.CPUP90))
-		rm["cpuP50"] = append(rm["cpuP50"], capacityPromMetric(labels, r.CPUP50))
-		rm["cpuMax"] = append(rm["cpuMax"], capacityPromMetric(labels, r.CPUMax))
-		rm["memP95"] = append(rm["memP95"], capacityPromMetric(labels, r.MemP95))
-		rm["memP90"] = append(rm["memP90"], capacityPromMetric(labels, r.MemP90))
-		rm["memP50"] = append(rm["memP50"], capacityPromMetric(labels, r.MemP50))
-		rm["memMax"] = append(rm["memMax"], capacityPromMetric(labels, r.MemMax))
+		if r.HasCPU || r.CPUP50 > 0 || r.CPUP90 > 0 || r.CPUP95 > 0 || r.CPUMax > 0 {
+			rm["cpuP95"] = append(rm["cpuP95"], capacityPromMetric(labels, r.CPUP95))
+			rm["cpuP90"] = append(rm["cpuP90"], capacityPromMetric(labels, r.CPUP90))
+			rm["cpuP50"] = append(rm["cpuP50"], capacityPromMetric(labels, r.CPUP50))
+			rm["cpuMax"] = append(rm["cpuMax"], capacityPromMetric(labels, r.CPUMax))
+		}
+		if r.HasMem || r.MemP50 > 0 || r.MemP90 > 0 || r.MemP95 > 0 || r.MemMax > 0 {
+			rm["memP95"] = append(rm["memP95"], capacityPromMetric(labels, r.MemP95))
+			rm["memP90"] = append(rm["memP90"], capacityPromMetric(labels, r.MemP90))
+			rm["memP50"] = append(rm["memP50"], capacityPromMetric(labels, r.MemP50))
+			rm["memMax"] = append(rm["memMax"], capacityPromMetric(labels, r.MemMax))
+		}
 		rm["cpuReq"] = append(rm["cpuReq"], capacityPromMetric(labels, r.ReqCPU))
 		rm["memReq"] = append(rm["memReq"], capacityPromMetric(labels, r.ReqMem))
 		if r.LimCPU > 0 {
@@ -1447,14 +1448,16 @@ type capacityObsRec struct {
 	rec     *WorkloadRecommendation
 	cpuSeen capacityQuantilesSeen
 	memSeen capacityQuantilesSeen
+	active  bool
 }
 
 type capacityWkKey struct{ ns, kind, name, container, cluster string }
 
 type capacityWkAgg struct {
-	rec     *WorkloadRecommendation
-	cpuSeen capacityQuantilesSeen
-	memSeen capacityQuantilesSeen
+	rec            *WorkloadRecommendation
+	cpuSeen        capacityQuantilesSeen
+	memSeen        capacityQuantilesSeen
+	activeReplicas int
 }
 
 // maxObserved is the elementwise max. One recommendation covers every replica,
@@ -1548,15 +1551,16 @@ func collectCapacityObservations(resultMap map[string][]queries.PromResult, env 
 	upsert(resultMap["memP90"], func(e *capacityObsRec, v float64) { e.rec.Observed.MemP90 = v; e.memSeen.p90 = true })
 	upsert(resultMap["memP50"], func(e *capacityObsRec, v float64) { e.rec.Observed.MemP50 = v; e.memSeen.p50 = true })
 	upsert(resultMap["memMax"], func(e *capacityObsRec, v float64) { e.rec.Observed.MemMax = v; e.memSeen.max = true })
-	upsert(resultMap["cpuReq"], func(e *capacityObsRec, v float64) { e.rec.Current.CPUReq = v })
-	upsert(resultMap["memReq"], func(e *capacityObsRec, v float64) { e.rec.Current.MemReq = v })
+	upsert(resultMap["cpuReq"], func(e *capacityObsRec, v float64) { e.rec.Current.CPUReq = v; e.active = true })
+	upsert(resultMap["memReq"], func(e *capacityObsRec, v float64) { e.rec.Current.MemReq = v; e.active = true })
 	upsert(resultMap["cpuLim"], func(e *capacityObsRec, v float64) {
+		e.active = true
 		if v > 0 {
 			e.rec.Current.CPULim = &v
 		}
 	})
-	upsert(resultMap["memLim"], func(e *capacityObsRec, v float64) { e.rec.Current.MemLim = v })
-	upsert(resultMap["throttled"], func(e *capacityObsRec, v float64) { e.rec.Observed.ThrottledRate = v })
+	upsert(resultMap["memLim"], func(e *capacityObsRec, v float64) { e.rec.Current.MemLim = v; e.active = true })
+	upsert(resultMap["throttled"], func(e *capacityObsRec, v float64) { e.rec.Observed.ThrottledRate = v; e.active = true })
 	return obs
 }
 
@@ -1615,10 +1619,16 @@ func mergeCapacityByWorkload(
 		if agg == nil {
 			rec.WorkloadKind = owner.kind
 			rec.WorkloadName = owner.name
-			byWorkload[wkey] = &capacityWkAgg{rec: rec, cpuSeen: entry.cpuSeen, memSeen: entry.memSeen}
+			active := 0
+			if entry.active {
+				active = 1
+			}
+			byWorkload[wkey] = &capacityWkAgg{rec: rec, cpuSeen: entry.cpuSeen, memSeen: entry.memSeen, activeReplicas: active}
 			continue
 		}
-		agg.rec.Replicas++
+		if entry.active {
+			agg.activeReplicas++
+		}
 		agg.cpuSeen = agg.cpuSeen.or(entry.cpuSeen)
 		agg.memSeen = agg.memSeen.or(entry.memSeen)
 		agg.rec.Observed = maxObserved(agg.rec.Observed, rec.Observed)
@@ -1639,6 +1649,13 @@ func mergeCapacityByWorkload(
 				lim := *rec.Current.CPULim
 				agg.rec.Current.CPULim = &lim
 			}
+		}
+	}
+	for _, agg := range byWorkload {
+		if agg.activeReplicas > 0 {
+			agg.rec.Replicas = agg.activeReplicas
+		} else {
+			agg.rec.Replicas = 1
 		}
 	}
 	return byWorkload
@@ -1692,20 +1709,16 @@ func finalizeCapacityRecommendation(agg *capacityWkAgg, window time.Duration, cp
 	}
 	rec.QoSClass = qosClass(rec.Current.CPUReq, curLim, rec.Current.MemReq, rec.Current.MemLim)
 
-	// Reclaim/deficit stay measured against the observed p95, not the new
-	// recommendation. Moving them to the lower bound is its own diff because it
-	// reorders the table.
 	reps := float64(rec.Replicas)
 	if reps < 1 {
 		reps = 1
 	}
-	wasteCPU := clampMin0(rec.Current.CPUReq - rec.Observed.CPUP95)
-	wasteMem := clampMin0(rec.Current.MemReq - rec.Observed.MemP95)
-	if !agg.cpuSeen.p95 {
-		wasteCPU = 0
+	var wasteCPU, wasteMem float64
+	if rec.Bounds.CPU != nil {
+		wasteCPU = clampMin0(rec.Current.CPUReq - rec.Burstable.CPUReq)
 	}
-	if !agg.memSeen.p95 {
-		wasteMem = 0
+	if rec.Bounds.Mem != nil {
+		wasteMem = clampMin0(rec.Current.MemReq - rec.Burstable.MemReq)
 	}
 	rec.ReclaimableMonthlyUSD = roundTo(monthlyUSD(wasteCPU*reps, wasteMem*reps, cpuHour, memHour), 2)
 	defCPU := clampMin0(rec.Observed.CPUP95 - rec.Current.CPUReq)
@@ -1998,12 +2011,22 @@ func (a *App) queryForecastProm(ctx context.Context, resource, namespace, worklo
 	limRS, _ := client.InstantQuery(ctx, limExpr, to)
 
 	series := []CapacityHistorySeries{}
+	var fitPts []struct {
+		T int64
+		V float64
+	}
 	var curUsage float64
 	if len(usageRS) > 0 {
 		pts := make([]CapacityHistoryPoint, 0)
 		for _, r := range usageRS {
 			for _, v := range r.Values {
-				pts = append(pts, CapacityHistoryPoint{TimestampMs: v.Timestamp() * 1000, Value: roundTo(safeFloat(v.Float()), 4)})
+				raw := safeFloat(v.Float())
+				tsMs := v.Timestamp() * 1000
+				pts = append(pts, CapacityHistoryPoint{TimestampMs: tsMs, Value: roundTo(raw, 4)})
+				fitPts = append(fitPts, struct {
+					T int64
+					V float64
+				}{tsMs, raw})
 			}
 		}
 		if len(pts) > 0 {
@@ -2023,20 +2046,11 @@ func (a *App) queryForecastProm(ctx context.Context, resource, namespace, worklo
 		})
 	}
 
+	horizon := float64((7 * 24 * time.Hour).Seconds())
+	_, slopePerSec, ok := chquery.LinearForecast(fitPts, horizon)
 	var daysToReq, daysToLim *float64
-	if len(predictRS) > 0 && curUsage > 0 {
-		pred := safeFloat(predictRS[0].Value.Float())
-		slopePerSec := (pred - curUsage) / (7 * 24 * 3600)
-		if slopePerSec > 0 {
-			if req := firstValue(reqRS); req > curUsage {
-				d := (req - curUsage) / slopePerSec / 86400
-				daysToReq = &d
-			}
-			if lim := firstValue(limRS); lim > curUsage {
-				d := (lim - curUsage) / slopePerSec / 86400
-				daysToLim = &d
-			}
-		}
+	if ok {
+		daysToReq, daysToLim = forecastDaysToBounds(slopePerSec, curUsage, firstValue(reqRS), firstValue(limRS))
 	}
 
 	if len(series) == 0 {
@@ -2125,19 +2139,27 @@ func (a *App) queryForecastClickHouse(ctx context.Context, ch *queries.ClickHous
 	}
 
 	var daysToReq, daysToLim *float64
-	if ok && slopePerSec > 0 && curUsage > 0 {
-		if curReq > curUsage {
-			d := (curReq - curUsage) / slopePerSec / 86400
-			daysToReq = &d
-		}
-		if curLim > curUsage {
-			d := (curLim - curUsage) / slopePerSec / 86400
-			daysToLim = &d
-		}
+	if ok {
+		daysToReq, daysToLim = forecastDaysToBounds(slopePerSec, curUsage, curReq, curLim)
 	}
 
 	return CapacityForecastResponse{
 		Available: true, Method: "linear", MethodLabel: "linear projection",
 		Resource: resource, Series: series, DaysToRequest: daysToReq, DaysToLimit: daysToLim,
 	}
+}
+
+func forecastDaysToBounds(slopePerSec, curUsage, req, lim float64) (daysToReq, daysToLim *float64) {
+	if slopePerSec <= 0 || curUsage <= 0 {
+		return nil, nil
+	}
+	if req > curUsage {
+		d := (req - curUsage) / slopePerSec / 86400
+		daysToReq = &d
+	}
+	if lim > curUsage {
+		d := (lim - curUsage) / slopePerSec / 86400
+		daysToLim = &d
+	}
+	return daysToReq, daysToLim
 }

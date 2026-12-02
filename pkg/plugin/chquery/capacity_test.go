@@ -53,7 +53,7 @@ func TestCapacityLedgerSQL_IdentityAndRate(t *testing.T) {
 		MetricKubePodResourceRequests,
 		MetricKubePodResourceLimits,
 		"container != '' AND container != 'POD'",
-		"/ 300",
+		"greatest(dateDiff('second', minIf(TimeUnix, MetricName =",
 		"otel_metrics_sum",
 		"otel_metrics_gauge",
 		"demo",
@@ -140,7 +140,7 @@ func TestCapacityCounterSQL_UsesResetAwareLagNotExtrema(t *testing.T) {
 			t.Errorf("ledger still uses extrema for counters: %s", old)
 		}
 	}
-	for _, want := range []string{"lagInFrame(Value, 1, nan)", "isNaN(prev_val)", "/ 300"} {
+	for _, want := range []string{"lagInFrame(Value, 1, nan)", "isNaN(prev_val)", "greatest(dateDiff('second', minIf(TimeUnix, MetricName ="} {
 		if !strings.Contains(ledger, want) {
 			t.Errorf("ledger missing %q\n%s", want, ledger)
 		}
@@ -311,5 +311,67 @@ func TestCapacityNodeFsSQLAndMerge(t *testing.T) {
 	})
 	if len(rm["nodeFsUsage"]) != 1 || len(rm["nodeFsLimit"]) != 1 {
 		t.Fatalf("merge: %+v", rm)
+	}
+}
+
+func TestCapacityRecsBucketSQL_NullQuantilesAndOrderBy(t *testing.T) {
+	to := time.Unix(1_700_000_000, 0).UTC()
+	from := to.Add(-24 * time.Hour)
+	recs := CapacityRecsBucketSQL("ns", "", from, to)
+	for _, want := range []string{
+		"NULL) AS cpu_rate",
+		"NULL) AS mem_val",
+		"NULL) AS mem_max",
+		"count(cpu_rate) > 0 AS has_cpu",
+		"count(mem_val) > 0 AS has_mem",
+		"ORDER BY namespace, pod, container, k8s_cluster_name\nLIMIT 5000",
+	} {
+		if !strings.Contains(recs, want) {
+			t.Errorf("CapacityRecsBucketSQL missing %q\n%s", want, recs)
+		}
+	}
+
+	owner := CapacityPodOwnerSQL("ns", "", from, to)
+	if !strings.Contains(owner, "ORDER BY namespace, pod, k8s_cluster_name\nLIMIT 10000") {
+		t.Errorf("CapacityPodOwnerSQL missing deterministic ORDER BY\n%s", owner)
+	}
+
+	parsed := ParseCapacityRecRows([]map[string]any{
+		{
+			"namespace": "ns", "pod": "p1", "container": "c1", "k8s_cluster_name": "prod",
+			"cpu_p50": nil, "cpu_p90": nil, "cpu_p95": nil, "cpu_max": nil,
+			"mem_p50": 100.0, "mem_p90": 200.0, "mem_p95": 300.0, "mem_max": 400.0,
+			"has_cpu": uint8(0), "has_mem": uint8(1),
+		},
+	})
+	if len(parsed) != 1 {
+		t.Fatalf("expected 1 row, got %d", len(parsed))
+	}
+	if parsed[0].HasCPU || !parsed[0].HasMem {
+		t.Fatalf("expected HasCPU=false HasMem=true, got %+v", parsed[0])
+	}
+}
+
+func TestCapacityLedgerToResultMap_LimitRiskAt85Percent(t *testing.T) {
+	rows := []CapacityContainerIdentity{
+		{
+			Namespace: "demo", Pod: "oom-pod", Container: "app", Cluster: "prod",
+			UsageCPU: 0.5, ReqCPU: 0.5, LimCPU: 1.0,
+			UsageMem: 850, ReqMem: 900, LimMem: 1000,
+			HasUsageCPU: true, HasReqCPU: true, HasLimCPU: true,
+			HasUsageMem: true, HasReqMem: true, HasLimMem: true,
+		},
+		{
+			Namespace: "demo", Pod: "cpu-lim-pod", Container: "worker", Cluster: "prod",
+			UsageCPU: 0.85, ReqCPU: 1.0, LimCPU: 1.0,
+			HasUsageCPU: true, HasReqCPU: true, HasLimCPU: true,
+		},
+	}
+	rm := CapacityLedgerToResultMap(rows, 16, 64e9)
+	if len(rm["underMem"]) != 1 || rm["underMem"][0].Metric["pod"] != "oom-pod" {
+		t.Fatalf("expected oom-pod in underMem, got %+v", rm["underMem"])
+	}
+	if len(rm["underCpu"]) != 1 || rm["underCpu"][0].Metric["pod"] != "cpu-lim-pod" {
+		t.Fatalf("expected cpu-lim-pod in underCpu, got %+v", rm["underCpu"])
 	}
 }

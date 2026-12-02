@@ -361,7 +361,7 @@ function NamespaceOverview() {
 
           <NamespaceCapacityBlock
             namespace={decodedNs}
-            environment={envFilters.length === 1 ? envFilters[0] : envFilters.join(',') || undefined}
+            environment={envFilters.length === 1 ? envFilters[0] : undefined}
             fromMs={fromMs}
             toMs={toMs}
             refreshKey={capacityRefreshKey}

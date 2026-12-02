@@ -10,9 +10,23 @@ import {
   type PanelData,
   type TimeRange,
 } from '@grafana/data';
-import { useStyles2 } from '@grafana/ui';
+import { Text, useStyles2 } from '@grafana/ui';
 import { css } from '@emotion/css';
 import { type CapacityHistorySeries } from '../../api/capacity';
+
+const SERIES_DISPLAY_NAMES: Record<string, string> = {
+  cpuUsage: 'Usage',
+  cpuRequest: 'Request',
+  cpuLimit: 'Limit',
+  memUsage: 'Usage',
+  memRequest: 'Request',
+  memLimit: 'Limit',
+  forecast: '7d Forecast',
+};
+
+function displaySeriesName(name: string): string {
+  return SERIES_DISPLAY_NAMES[name] ?? name;
+}
 
 type Props = {
   title: string;
@@ -31,9 +45,10 @@ function toTimeRange(fromMs: number, toMs: number): TimeRange {
 function seriesToFrames(series: CapacityHistorySeries[]): DataFrame[] {
   return series
     .filter((s) => s.points.length > 0)
-    .map((s) =>
-      createDataFrame({
-        name: s.name,
+    .map((s) => {
+      const label = displaySeriesName(s.name);
+      return createDataFrame({
+        name: label,
         fields: [
           {
             name: 'Time',
@@ -41,13 +56,13 @@ function seriesToFrames(series: CapacityHistorySeries[]): DataFrame[] {
             values: s.points.map((p) => p.timestampMs),
           },
           {
-            name: s.name,
+            name: label,
             type: FieldType.number,
             values: s.points.map((p) => p.value),
           },
         ],
-      })
-    );
+      });
+    });
 }
 
 function buildPanelData(series: CapacityHistorySeries[], fromMs: number, toMs: number): PanelData {
@@ -89,6 +104,18 @@ export function PredictChartPanel({ title, series, unit, fromMs, toMs }: Props) 
     dataNode.setState({ data: buildPanelData(series, fromMs, toMs) });
   }, [dataNode, series, fromMs, toMs]);
 
+  const hasPoints = series.some((s) => s.points.length > 0);
+
+  if (!hasPoints) {
+    return (
+      <div className={styles.empty}>
+        <Text variant="bodySmall" color="secondary">
+          No data points available for {title.toLowerCase()}.
+        </Text>
+      </div>
+    );
+  }
+
   return (
     <div className={styles.root}>
       <scene.Component model={scene} />
@@ -100,6 +127,14 @@ const getStyles = (theme: GrafanaTheme2) => ({
   root: css`
     width: 100%;
     min-height: 260px;
+    border-radius: ${theme.shape.radius.default};
+  `,
+  empty: css`
+    width: 100%;
+    min-height: 260px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
     border-radius: ${theme.shape.radius.default};
   `,
 });

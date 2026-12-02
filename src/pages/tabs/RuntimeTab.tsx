@@ -59,7 +59,9 @@ export function RuntimeTab({ service, namespace, environment, fromMs, toMs }: Ru
 
   return (
     <div className={styles.container}>
-      {data?.container && <ContainerCard container={data.container} namespace={namespace} environment={environment} />}
+      {data?.container && (
+        <ContainerCard container={data.container} namespace={namespace} service={service} environment={environment} />
+      )}
       {data?.jvm && <JVMCard jvm={data.jvm} />}
       {data?.nodejs && <NodeJSCard nodejs={data.nodejs} />}
       {data?.go && <GoCard goRt={data.go} />}
@@ -434,10 +436,12 @@ function KafkaCard({ kafka }: { kafka: KafkaRuntime }) {
 function ContainerCard({
   container,
   namespace,
+  service,
   environment,
 }: {
   container: ContainerRuntime;
   namespace: string;
+  service: string;
   environment?: string;
 }) {
   const styles = useStyles2(getStyles);
@@ -451,7 +455,7 @@ function ContainerCard({
       }
     }
     params.set('namespace', namespace);
-    params.set('histNs', namespace);
+    params.set('workload', service);
     params.set('capTab', 'rightsizing');
     if (environment) {
       params.set('environment', environment);
@@ -462,7 +466,7 @@ function ContainerCard({
       }
     }
     return `${PLUGIN_BASE_URL}/capacity?${params.toString()}`;
-  }, [searchParams, namespace, environment]);
+  }, [searchParams, namespace, service, environment]);
 
   const cpuPctReq = container.cpuRequests > 0 ? (container.cpuUsage / container.cpuRequests) * 100 : 0;
   const cpuPctLim = container.cpuLimits > 0 ? (container.cpuUsage / container.cpuLimits) * 100 : 0;

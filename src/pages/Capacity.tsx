@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { PluginPage } from '@grafana/runtime';
 import {
@@ -42,15 +42,58 @@ import { useAppNavigate, sanitizeParam } from '../utils/navigation';
 import { useUrlParams } from '../utils/useUrlState';
 import { useFetch } from '../utils/useFetch';
 import { HeaderTimeControls } from '../components/HeaderTimeControls';
-import { extractEnvironmentOptions, extractNamespaceOptions } from '../utils/options';
 import { EfficiencyCards } from './capacity/EfficiencyCards';
 import { PredictChartPanel } from './capacity/PredictChartPanel';
 
 type CapTab = 'overview' | 'namespaces' | 'nodes' | 'rightsizing';
 
+type GapFilter =
+  | 'missingRequest'
+  | 'missingLimit'
+  | 'overRequestedCpu'
+  | 'overRequestedMem'
+  | 'underProvisioned'
+  | 'throttled'
+  | 'reservedWithoutUsage';
+
+const GAP_FILTER_LABELS: Record<GapFilter, string> = {
+  missingRequest: 'No requests',
+  missingLimit: 'No limits',
+  overRequestedCpu: 'Over-requested CPU',
+  overRequestedMem: 'Over-requested mem',
+  underProvisioned: 'Under-provisioned',
+  throttled: 'Throttled',
+  reservedWithoutUsage: 'Reserved w/o usage',
+};
+
+function matchesGapFilter(r: WorkloadRecommendation, filter: GapFilter): boolean {
+  switch (filter) {
+    case 'missingRequest':
+      return r.current.cpuReq <= 0 || r.current.memReq <= 0;
+    case 'missingLimit':
+      return (r.current.cpuLim ?? 0) <= 0 || r.current.memLim <= 0;
+    case 'overRequestedCpu':
+      return r.current.cpuReq > 0 && r.burstable.cpuReq < r.current.cpuReq;
+    case 'overRequestedMem':
+      return r.current.memReq > 0 && r.burstable.memReq < r.current.memReq;
+    case 'underProvisioned':
+      return (
+        r.deficitMonthlyUsd > 0 ||
+        (r.current.cpuReq > 0 && r.observed.cpuP95 > r.current.cpuReq) ||
+        (r.current.memReq > 0 && r.observed.memP95 > r.current.memReq)
+      );
+    case 'throttled':
+      return r.observed.throttledRate > 0;
+    case 'reservedWithoutUsage':
+      return (r.current.cpuReq > 0 && r.observed.cpuP95 <= 0) || (r.current.memReq > 0 && r.observed.memP95 <= 0);
+  }
+}
+
 type PredictTarget = {
   namespace: string;
   resource: 'cpu' | 'memory';
+  workload?: string;
+  container?: string;
 };
 
 const FORECAST_RESOURCE_OPTIONS = [
@@ -130,11 +173,17 @@ function Capacity() {
   const [searchParams] = useSearchParams();
   const env = sanitizeParam(searchParams.get('environment') ?? '');
   const nsFilter = sanitizeParam(searchParams.get('namespace') ?? '');
+  const workloadFilter = sanitizeParam(searchParams.get('workload') ?? '');
   const tabParam = (searchParams.get('capTab') as CapTab) || 'overview';
   const tab: CapTab = ['overview', 'namespaces', 'nodes', 'rightsizing'].includes(tabParam) ? tabParam : 'overview';
   const [selectedRecKey, setSelectedRecKey] = useState<string | null>(null);
   const [recYamlProfile, setRecYamlProfile] = useState<'burstable' | 'guaranteed'>('burstable');
+  const [copiedYaml, setCopiedYaml] = useState(false);
+  const [gapFilter, setGapFilter] = useState<GapFilter | null>(null);
   const [predict, setPredict] = useState<PredictTarget | null>(null);
+  const autoOpenedWorkloadRef = useRef<string | null>(null);
+  const [knownNamespaces, setKnownNamespaces] = useState<string[]>([]);
+  const [knownEnvironments, setKnownEnvironments] = useState<string[]>([]);
 
   // Always load overview so ns/env Combobox options work on a direct rightsizing landing.
   const {
@@ -163,26 +212,28 @@ function Capacity() {
   );
 
   const predictNs = predict?.namespace ?? '';
+  const predictWorkload = predict?.workload;
+  const predictContainer = predict?.container;
   const {
     data: history,
     loading: historyLoading,
-    stale: historyStale,
     error: historyError,
     refetch: refetchHistory,
   } = useFetch<CapacityHistoryResponse>(
     () =>
       getCapacityHistory(fromMs, toMs, {
         namespace: predictNs,
+        workload: predictWorkload,
+        container: predictContainer,
         environment: env || undefined,
       }),
-    [fromMs, toMs, predictNs, env],
+    [fromMs, toMs, predictNs, predictWorkload, predictContainer, env],
     { skip: !predict || !predictNs }
   );
 
   const {
     data: forecast,
     loading: forecastLoading,
-    stale: forecastStale,
     error: forecastError,
     refetch: refetchFc,
   } = useFetch<CapacityForecastResponse>(
@@ -190,32 +241,76 @@ function Capacity() {
       getCapacityForecast(fromMs, toMs, {
         resource: predict?.resource ?? 'cpu',
         namespace: predictNs,
+        workload: predictWorkload,
+        container: predictContainer,
         environment: env || undefined,
       }),
-    [fromMs, toMs, predictNs, predict?.resource, env],
+    [fromMs, toMs, predictNs, predictWorkload, predictContainer, predict?.resource, env],
     { skip: !predict || !predictNs || toMs - fromMs < 2 * 60 * 60 * 1000 }
   );
 
-  const nsOptions = useMemo(
-    () => [{ label: 'All namespaces', value: '' }, ...extractNamespaceOptions(overview?.namespaces ?? [])],
-    [overview?.namespaces]
-  );
-  const envOptions = useMemo(
-    () => [{ label: 'All environments', value: '' }, ...extractEnvironmentOptions(overview?.namespaces ?? [])],
-    [overview?.namespaces]
-  );
+  useEffect(() => {
+    const rows = overview?.namespaces ?? [];
+    if (rows.length === 0) {
+      return;
+    }
+    setKnownNamespaces((prev) => {
+      const set = new Set(prev);
+      for (const r of rows) {
+        if (r.namespace) {
+          set.add(r.namespace);
+        }
+      }
+      return Array.from(set).sort();
+    });
+    setKnownEnvironments((prev) => {
+      const set = new Set(prev);
+      for (const r of rows) {
+        if (r.environment) {
+          set.add(r.environment);
+        }
+      }
+      return Array.from(set).sort();
+    });
+  }, [overview?.namespaces]);
+
+  const nsOptions = useMemo(() => {
+    const set = new Set(knownNamespaces);
+    if (nsFilter) {
+      set.add(nsFilter);
+    }
+    return [
+      { label: 'All namespaces', value: '' },
+      ...Array.from(set)
+        .sort()
+        .map((ns) => ({ label: ns, value: ns })),
+    ];
+  }, [knownNamespaces, nsFilter]);
+
+  const envOptions = useMemo(() => {
+    const set = new Set(knownEnvironments);
+    if (env) {
+      set.add(env);
+    }
+    return [
+      { label: 'All environments', value: '' },
+      ...Array.from(set)
+        .sort()
+        .map((e) => ({ label: e, value: e })),
+    ];
+  }, [knownEnvironments, env]);
 
   const gaps = overview?.gapCounts;
   const eff = overview?.efficiency;
   const gapTiles = useMemo(
     () => [
-      { label: 'No requests', value: gaps?.missingRequest ?? 0 },
-      { label: 'No limits', value: gaps?.missingLimit ?? 0 },
-      { label: 'Over-requested CPU', value: gaps?.overRequestedCpu ?? 0 },
-      { label: 'Over-requested mem', value: gaps?.overRequestedMem ?? 0 },
-      { label: 'Under-provisioned', value: gaps?.underProvisioned ?? 0 },
-      { label: 'Throttled', value: gaps?.throttled ?? 0 },
-      { label: 'Reserved w/o usage', value: gaps?.reservedWithoutUsage ?? 0 },
+      { key: 'missingRequest' as GapFilter, label: 'No requests', value: gaps?.missingRequest ?? 0 },
+      { key: 'missingLimit' as GapFilter, label: 'No limits', value: gaps?.missingLimit ?? 0 },
+      { key: 'overRequestedCpu' as GapFilter, label: 'Over-requested CPU', value: gaps?.overRequestedCpu ?? 0 },
+      { key: 'overRequestedMem' as GapFilter, label: 'Over-requested mem', value: gaps?.overRequestedMem ?? 0 },
+      { key: 'underProvisioned' as GapFilter, label: 'Under-provisioned', value: gaps?.underProvisioned ?? 0 },
+      { key: 'throttled' as GapFilter, label: 'Throttled', value: gaps?.throttled ?? 0 },
+      { key: 'reservedWithoutUsage' as GapFilter, label: 'Reserved w/o usage', value: gaps?.reservedWithoutUsage ?? 0 },
     ],
     [gaps]
   );
@@ -238,14 +333,55 @@ function Capacity() {
 
   const nodes: CapacityNodeRollup[] = useMemo(() => overview?.nodes ?? [], [overview?.nodes]);
   const topWasteCpu: CapacityContainerRow[] = useMemo(() => overview?.topWasteCpu ?? [], [overview?.topWasteCpu]);
+  const topWasteMem: CapacityContainerRow[] = useMemo(() => overview?.topWasteMem ?? [], [overview?.topWasteMem]);
+  const topRiskContainers: CapacityContainerRow[] = useMemo(
+    () => overview?.topRiskContainers ?? [],
+    [overview?.topRiskContainers]
+  );
   const recommendations: WorkloadRecommendation[] = useMemo(() => recs?.recommendations ?? [], [recs?.recommendations]);
+
+  const filteredRecommendations = useMemo(() => {
+    return recommendations.filter((r) => {
+      if (workloadFilter && !r.workloadName.toLowerCase().includes(workloadFilter.toLowerCase())) {
+        return false;
+      }
+      if (gapFilter && !matchesGapFilter(r, gapFilter)) {
+        return false;
+      }
+      return true;
+    });
+  }, [recommendations, workloadFilter, gapFilter]);
 
   // Clear on filter or deliberate range URL change. Refresh of relative ranges
   // keeps the same from/to params while only fromMs/toMs move, so selection stays.
   useEffect(() => {
     setSelectedRecKey(null);
     setRecYamlProfile('burstable');
+    setCopiedYaml(false);
   }, [from, to, nsFilter, env]);
+
+  useEffect(() => {
+    if (!copiedYaml) {
+      return;
+    }
+    const id = window.setTimeout(() => setCopiedYaml(false), 2000);
+    return () => window.clearTimeout(id);
+  }, [copiedYaml]);
+
+  useEffect(() => {
+    if (tab !== 'rightsizing' || !workloadFilter) {
+      autoOpenedWorkloadRef.current = null;
+      return;
+    }
+    if (
+      filteredRecommendations.length === 1 &&
+      autoOpenedWorkloadRef.current !== workloadFilter &&
+      selectedRecKey == null
+    ) {
+      autoOpenedWorkloadRef.current = workloadFilter;
+      setSelectedRecKey(recIdentity(filteredRecommendations[0]));
+    }
+  }, [tab, workloadFilter, filteredRecommendations, selectedRecKey]);
 
   const selectedRec = useMemo(() => {
     if (!selectedRecKey) {
@@ -387,6 +523,59 @@ function Capacity() {
     []
   );
 
+  const wasteMemColumns = useMemo<Array<Column<CapacityContainerRow>>>(
+    () => [
+      { id: 'namespace', header: 'Namespace', sortType: 'alphanumeric' },
+      { id: 'pod', header: 'Pod', sortType: 'alphanumeric' },
+      { id: 'container', header: 'Container', sortType: 'alphanumeric' },
+      {
+        id: 'wasteMem',
+        header: 'Waste mem',
+        sortType: 'basic',
+        cell: ({ row }) => (
+          <Text variant="bodySmall" tabular>
+            {formatBytes(row.original.wasteMem ?? 0)}
+          </Text>
+        ),
+      },
+    ],
+    []
+  );
+
+  const riskColumns = useMemo<Array<Column<CapacityContainerRow>>>(
+    () => [
+      { id: 'namespace', header: 'Namespace', sortType: 'alphanumeric' },
+      { id: 'pod', header: 'Pod', sortType: 'alphanumeric' },
+      { id: 'container', header: 'Container', sortType: 'alphanumeric' },
+      {
+        id: 'risk',
+        header: 'Risk',
+        sortType: 'alphanumeric',
+        cell: ({ row }) =>
+          row.original.risk ? (
+            <Badge text={row.original.risk} color="red" />
+          ) : (
+            <Text variant="bodySmall" color="disabled">
+              —
+            </Text>
+          ),
+      },
+      {
+        id: 'throttled',
+        header: 'Throttled',
+        sortType: 'basic',
+        cell: ({ row }) => (
+          <Text variant="bodySmall" tabular>
+            {row.original.throttled != null && row.original.throttled > 0
+              ? `${(row.original.throttled * 100).toFixed(1)}%`
+              : '—'}
+          </Text>
+        ),
+      },
+    ],
+    []
+  );
+
   const nodeColumns = useMemo<Array<Column<CapacityNodeRollup>>>(
     () => [
       {
@@ -482,6 +671,28 @@ function Capacity() {
             {formatUsd(row.original.reclaimableMonthlyUsd)}
           </Text>
         ),
+      },
+      {
+        id: 'deficitMonthlyUsd',
+        header: 'Deficit / mo',
+        sortType: 'basic',
+        cell: ({ row }) => (
+          <Text variant="bodySmall" tabular>
+            {formatUsd(row.original.deficitMonthlyUsd)}
+          </Text>
+        ),
+      },
+      {
+        id: 'throttledRate',
+        header: 'Throttling',
+        cell: ({ row }) =>
+          row.original.observed.throttledRate > 0 ? (
+            <Badge text={`Throttled ${(row.original.observed.throttledRate * 100).toFixed(0)}%`} color="red" />
+          ) : (
+            <Text variant="bodySmall" color="disabled">
+              —
+            </Text>
+          ),
       },
     ],
     []
@@ -607,13 +818,14 @@ function Capacity() {
 
                     <div className={styles.tileGrid} role="group" aria-label="Gap counts">
                       {gapTiles.map((t) => (
-                        <Box
-                          key={t.label}
-                          padding={1.5}
-                          backgroundColor="secondary"
-                          borderColor="weak"
-                          borderStyle="solid"
-                          borderRadius="default"
+                        <button
+                          key={t.key}
+                          type="button"
+                          className={styles.gapTileButton}
+                          onClick={() => {
+                            setGapFilter(t.key);
+                            updateParams({ capTab: 'rightsizing' });
+                          }}
                         >
                           <Stack direction="column" gap={0.25} alignItems="center">
                             <Text variant="h4" tabular>
@@ -623,7 +835,7 @@ function Capacity() {
                               {t.label}
                             </Text>
                           </Stack>
-                        </Box>
+                        </button>
                       ))}
                     </div>
                   </>
@@ -652,25 +864,65 @@ function Capacity() {
                 )}
 
                 {tab === 'overview' && (
-                  <Box
-                    padding={2}
-                    backgroundColor="secondary"
-                    borderColor="weak"
-                    borderStyle="solid"
-                    borderRadius="default"
-                  >
-                    <Stack direction="column" gap={1.5}>
-                      <Text element="h3" variant="h5">
-                        Top waste CPU
-                      </Text>
-                      <InteractiveTable
-                        columns={wasteColumns}
-                        data={topWasteCpu}
-                        getRowId={(r, i) => `${r.namespace}-${r.pod ?? ''}-${r.container}-${i}`}
-                        pageSize={10}
-                      />
-                    </Stack>
-                  </Box>
+                  <>
+                    <Box
+                      padding={2}
+                      backgroundColor="secondary"
+                      borderColor="weak"
+                      borderStyle="solid"
+                      borderRadius="default"
+                    >
+                      <Stack direction="column" gap={1.5}>
+                        <Text element="h3" variant="h5">
+                          Top waste CPU
+                        </Text>
+                        <InteractiveTable
+                          columns={wasteColumns}
+                          data={topWasteCpu}
+                          getRowId={(r, i) => `${r.namespace}-${r.pod ?? ''}-${r.container}-${i}`}
+                          pageSize={10}
+                        />
+                      </Stack>
+                    </Box>
+                    <Box
+                      padding={2}
+                      backgroundColor="secondary"
+                      borderColor="weak"
+                      borderStyle="solid"
+                      borderRadius="default"
+                    >
+                      <Stack direction="column" gap={1.5}>
+                        <Text element="h3" variant="h5">
+                          Top waste memory
+                        </Text>
+                        <InteractiveTable
+                          columns={wasteMemColumns}
+                          data={topWasteMem}
+                          getRowId={(r, i) => `mem-${r.namespace}-${r.pod ?? ''}-${r.container}-${i}`}
+                          pageSize={10}
+                        />
+                      </Stack>
+                    </Box>
+                    <Box
+                      padding={2}
+                      backgroundColor="secondary"
+                      borderColor="weak"
+                      borderStyle="solid"
+                      borderRadius="default"
+                    >
+                      <Stack direction="column" gap={1.5}>
+                        <Text element="h3" variant="h5">
+                          Top risk containers
+                        </Text>
+                        <InteractiveTable
+                          columns={riskColumns}
+                          data={topRiskContainers}
+                          getRowId={(r, i) => `risk-${r.namespace}-${r.pod ?? ''}-${r.container}-${i}`}
+                          pageSize={10}
+                        />
+                      </Stack>
+                    </Box>
+                  </>
                 )}
 
                 {tab === 'nodes' && (
@@ -751,12 +1003,28 @@ function Capacity() {
                 borderStyle="solid"
                 borderRadius="default"
               >
-                <InteractiveTable
-                  columns={recColumns}
-                  data={recommendations}
-                  getRowId={(r) => recIdentity(r)}
-                  pageSize={15}
-                />
+                <Stack direction="column" gap={1.5}>
+                  {(gapFilter || workloadFilter) && (
+                    <Stack direction="row" gap={1} alignItems="center" wrap="wrap">
+                      {gapFilter && (
+                        <Button size="sm" variant="secondary" onClick={() => setGapFilter(null)}>
+                          Filter: {GAP_FILTER_LABELS[gapFilter]} ×
+                        </Button>
+                      )}
+                      {workloadFilter && (
+                        <Button size="sm" variant="secondary" onClick={() => updateParams({ workload: null })}>
+                          Workload: {workloadFilter} ×
+                        </Button>
+                      )}
+                    </Stack>
+                  )}
+                  <InteractiveTable
+                    columns={recColumns}
+                    data={filteredRecommendations}
+                    getRowId={(r) => recIdentity(r)}
+                    pageSize={15}
+                  />
+                </Stack>
               </Box>
             )}
             {selectedRec && (
@@ -765,48 +1033,135 @@ function Capacity() {
                 onClose={() => {
                   setSelectedRecKey(null);
                   setRecYamlProfile('burstable');
+                  setCopiedYaml(false);
                 }}
               >
-                <Stack direction="column" gap={2}>
-                  <RadioButtonGroup
-                    options={[
-                      { label: 'Burstable', value: 'burstable' as const },
-                      { label: 'Guaranteed', value: 'guaranteed' as const },
-                    ]}
-                    value={recYamlProfile}
-                    onChange={setRecYamlProfile}
-                  />
-                  <Text variant="bodySmall" color="secondary">
-                    {recYamlProfile === 'burstable'
-                      ? 'Burstable: requests are the p50 lower bound, limits are the peak-floored upper bound, so a startup burst still fits.'
-                      : 'Guaranteed sets request = limit = the p90 target. Reservations rise and the burst range collapses, so usage above the target will throttle. Memory still respects the observed peak.'}
-                  </Text>
-                  {selectedRec.notes && selectedRec.notes.length > 0 && (
-                    <Alert severity="info" title="Recommendation notes">
-                      {selectedRec.notes.join(' ')}
-                    </Alert>
-                  )}
-                  <TextArea value={selectedYaml} readOnly rows={16} />
-                  <Stack direction="row" gap={1}>
-                    <Button
-                      onClick={() => {
-                        void navigator.clipboard.writeText(selectedYaml);
-                      }}
-                    >
-                      Copy YAML
-                    </Button>
-                    <Button
-                      variant="secondary"
-                      onClick={() =>
-                        appNavigate(
-                          `services/${encodeURIComponent(selectedRec.namespace)}/${encodeURIComponent(selectedRec.workloadName)}`
-                        )
-                      }
-                    >
-                      Open service
-                    </Button>
-                  </Stack>
-                </Stack>
+                {(() => {
+                  const rec = recYamlProfile === 'guaranteed' ? selectedRec.guaranteed : selectedRec.burstable;
+                  return (
+                    <Stack direction="column" gap={2}>
+                      <RadioButtonGroup
+                        options={[
+                          { label: 'Burstable', value: 'burstable' as const },
+                          { label: 'Guaranteed', value: 'guaranteed' as const },
+                        ]}
+                        value={recYamlProfile}
+                        onChange={(v) => {
+                          setRecYamlProfile(v);
+                          setCopiedYaml(false);
+                        }}
+                      />
+                      <Text variant="bodySmall" color="secondary">
+                        {recYamlProfile === 'burstable'
+                          ? 'Burstable: requests are the p50 lower bound, limits are the peak-floored upper bound, so a startup burst still fits.'
+                          : 'Guaranteed sets request = limit = the p90 target. Reservations rise and the burst range collapses, so usage above the target will throttle. Memory still respects the observed peak.'}
+                      </Text>
+                      <Stack direction="row" gap={2} wrap="wrap">
+                        <Text variant="bodySmall" color="secondary" tabular>
+                          Replicas: {selectedRec.replicas}
+                        </Text>
+                        <Text variant="bodySmall" color="secondary" tabular>
+                          Throttled Rate:{' '}
+                          {selectedRec.observed.throttledRate > 0
+                            ? `${(selectedRec.observed.throttledRate * 100).toFixed(1)}%`
+                            : '0%'}
+                        </Text>
+                      </Stack>
+                      <table className={styles.comparisonTable}>
+                        <thead>
+                          <tr>
+                            <th>Resource</th>
+                            <th>Current Request</th>
+                            <th>Current Limit</th>
+                            <th>Observed P50 / P95 / Max</th>
+                            <th>Recommended Request</th>
+                            <th>Recommended Limit</th>
+                          </tr>
+                        </thead>
+                        <tbody>
+                          <tr>
+                            <td>CPU</td>
+                            <td>{formatCores(selectedRec.current.cpuReq)}</td>
+                            <td>{formatCores(selectedRec.current.cpuLim ?? 0)}</td>
+                            <td>
+                              {formatCores(selectedRec.observed.cpuP50)} / {formatCores(selectedRec.observed.cpuP95)} /{' '}
+                              {formatCores(selectedRec.observed.cpuMax)}
+                            </td>
+                            <td>{formatCores(rec.cpuReq)}</td>
+                            <td>{formatCores(rec.cpuLim ?? 0)}</td>
+                          </tr>
+                          <tr>
+                            <td>Memory</td>
+                            <td>{formatBytes(selectedRec.current.memReq)}</td>
+                            <td>{formatBytes(selectedRec.current.memLim)}</td>
+                            <td>
+                              {formatBytes(selectedRec.observed.memP50)} / {formatBytes(selectedRec.observed.memP95)} /{' '}
+                              {formatBytes(selectedRec.observed.memMax)}
+                            </td>
+                            <td>{formatBytes(rec.memReq)}</td>
+                            <td>{formatBytes(rec.memLim)}</td>
+                          </tr>
+                        </tbody>
+                      </table>
+                      {selectedRec.notes && selectedRec.notes.length > 0 && (
+                        <Alert severity="info" title="Recommendation notes">
+                          {selectedRec.notes.join(' ')}
+                        </Alert>
+                      )}
+                      <TextArea value={selectedYaml} readOnly rows={16} />
+                      <Stack direction="row" gap={1} wrap="wrap">
+                        <Button
+                          onClick={() => {
+                            void navigator.clipboard.writeText(selectedYaml);
+                            setCopiedYaml(true);
+                          }}
+                        >
+                          {copiedYaml ? 'Copied' : 'Copy YAML'}
+                        </Button>
+                        <Button
+                          variant="secondary"
+                          onClick={() =>
+                            setPredict({
+                              namespace: selectedRec.namespace,
+                              resource: 'cpu',
+                              workload: selectedRec.workloadName,
+                              container: selectedRec.container,
+                            })
+                          }
+                        >
+                          Predict CPU
+                        </Button>
+                        <Button
+                          variant="secondary"
+                          onClick={() =>
+                            setPredict({
+                              namespace: selectedRec.namespace,
+                              resource: 'memory',
+                              workload: selectedRec.workloadName,
+                              container: selectedRec.container,
+                            })
+                          }
+                        >
+                          Predict Mem
+                        </Button>
+                        <Button
+                          variant="secondary"
+                          onClick={() =>
+                            appNavigate(
+                              `services/${encodeURIComponent(selectedRec.namespace)}/${encodeURIComponent(selectedRec.workloadName)}`,
+                              {
+                                tab: 'backend',
+                                ...(selectedRec.environment ? { environment: selectedRec.environment } : {}),
+                              }
+                            )
+                          }
+                        >
+                          Open service
+                        </Button>
+                      </Stack>
+                    </Stack>
+                  );
+                })()}
               </Drawer>
             )}
           </DataState>
@@ -814,7 +1169,7 @@ function Capacity() {
 
         {predict && (
           <Drawer
-            title={`Predict ${predict.resource.toUpperCase()} · ${predict.namespace}`}
+            title={`Predict ${predict.resource.toUpperCase()} · ${predict.namespace}${predict.workload ? ` / ${predict.workload}` : ''}${predict.container ? ` (${predict.container})` : ''}`}
             onClose={() => setPredict(null)}
             size="lg"
           >
@@ -826,7 +1181,7 @@ function Capacity() {
                     value={predict.namespace}
                     onChange={(v) => {
                       if (v?.value) {
-                        setPredict({ ...predict, namespace: v.value });
+                        setPredict({ namespace: v.value, resource: predict.resource });
                       }
                     }}
                     placeholder="Namespace"
@@ -842,31 +1197,80 @@ function Capacity() {
 
               {toMs - fromMs < 2 * 60 * 60 * 1000 ? (
                 <Alert severity="info" title="Widen the time range">
-                  Predict needs at least 2 hours of history.
+                  <Stack direction="column" gap={1}>
+                    <Text variant="bodySmall">Predict needs at least 2 hours of history.</Text>
+                    <Stack direction="row" gap={1}>
+                      <Button
+                        size="sm"
+                        variant="secondary"
+                        onClick={() => updateParams({ from: 'now-24h', to: 'now' })}
+                      >
+                        Switch to 24h
+                      </Button>
+                      <Button size="sm" variant="secondary" onClick={() => updateParams({ from: 'now-7d', to: 'now' })}>
+                        Switch to 7d
+                      </Button>
+                    </Stack>
+                  </Stack>
                 </Alert>
               ) : (
                 <DataState
-                  loading={historyLoading || forecastLoading || historyStale || forecastStale}
-                  error={historyError || forecastError}
-                  empty={history != null && !history.available && forecast != null && !forecast.available}
+                  loading={historyLoading || forecastLoading}
+                  empty={
+                    !historyError &&
+                    !forecastError &&
+                    history != null &&
+                    !history.available &&
+                    forecast != null &&
+                    !forecast.available
+                  }
                   emptyTitle="No predict data"
                   emptyMessage={forecast?.enablementNote || history?.enablementNote}
                   skeleton={<TableSkeleton rows={4} />}
                 >
                   <Stack direction="column" gap={2}>
-                    {forecast?.available && (
-                      <>
-                        <Stack direction="row" gap={1} alignItems="center" wrap="wrap">
-                          <Text variant="bodySmall" color="secondary">
-                            Method: {forecast.methodLabel} ({forecast.method}). Not a billing forecast.
-                          </Text>
-                          {forecast.daysToRequest != null && (
-                            <Badge text={`~${forecast.daysToRequest.toFixed(1)}d to request`} color="orange" />
-                          )}
-                          {forecast.daysToLimit != null && (
-                            <Badge text={`~${forecast.daysToLimit.toFixed(1)}d to limit`} color="red" />
-                          )}
-                        </Stack>
+                    {forecastError ? (
+                      <Alert severity="error" title="Forecast unavailable">
+                        {forecastError}
+                      </Alert>
+                    ) : (
+                      forecast?.available && (
+                        <>
+                          <Stack direction="row" gap={1} alignItems="center" wrap="wrap">
+                            <Text variant="bodySmall" color="secondary">
+                              Method: {forecast.methodLabel} ({forecast.method}). Not a billing forecast.
+                            </Text>
+                            {forecast.daysToRequest != null && (
+                              <Badge text={`~${forecast.daysToRequest.toFixed(1)}d to request`} color="orange" />
+                            )}
+                            {forecast.daysToLimit != null && (
+                              <Badge text={`~${forecast.daysToLimit.toFixed(1)}d to limit`} color="red" />
+                            )}
+                          </Stack>
+                          <Box
+                            padding={1.5}
+                            backgroundColor="secondary"
+                            borderColor="weak"
+                            borderStyle="solid"
+                            borderRadius="default"
+                          >
+                            <PredictChartPanel
+                              title={`${predict.resource.toUpperCase()} usage & linear projection`}
+                              series={forecast.series}
+                              unit={predict.resource === 'memory' ? 'bytes' : 'short'}
+                              fromMs={fromMs}
+                              toMs={toMs}
+                            />
+                          </Box>
+                        </>
+                      )
+                    )}
+                    {historyError ? (
+                      <Alert severity="error" title="History unavailable">
+                        {historyError}
+                      </Alert>
+                    ) : (
+                      history?.available && (
                         <Box
                           padding={1.5}
                           backgroundColor="secondary"
@@ -874,39 +1278,22 @@ function Capacity() {
                           borderStyle="solid"
                           borderRadius="default"
                         >
-                          <PredictChartPanel
-                            title={`${predict.resource.toUpperCase()} usage & linear projection`}
-                            series={forecast.series}
-                            unit={predict.resource === 'memory' ? 'bytes' : 'short'}
-                            fromMs={fromMs}
-                            toMs={toMs}
-                          />
+                          <Stack direction="column" gap={1}>
+                            <PredictChartPanel
+                              title="Historical usage vs request / limit"
+                              series={historyForResource}
+                              unit={predict.resource === 'memory' ? 'bytes' : 'short'}
+                              fromMs={fromMs}
+                              toMs={toMs}
+                            />
+                            {history.note && (
+                              <Text variant="bodySmall" color="secondary">
+                                {history.note}
+                              </Text>
+                            )}
+                          </Stack>
                         </Box>
-                      </>
-                    )}
-                    {history?.available && (
-                      <Box
-                        padding={1.5}
-                        backgroundColor="secondary"
-                        borderColor="weak"
-                        borderStyle="solid"
-                        borderRadius="default"
-                      >
-                        <Stack direction="column" gap={1}>
-                          <PredictChartPanel
-                            title="Historical usage vs request / limit"
-                            series={historyForResource}
-                            unit={predict.resource === 'memory' ? 'bytes' : 'short'}
-                            fromMs={fromMs}
-                            toMs={toMs}
-                          />
-                          {history.note && (
-                            <Text variant="bodySmall" color="secondary">
-                              {history.note}
-                            </Text>
-                          )}
-                        </Stack>
-                      </Box>
+                      )
                     )}
                   </Stack>
                 </DataState>
@@ -929,6 +1316,34 @@ const getStyles = (theme: GrafanaTheme2) => ({
     display: grid;
     grid-template-columns: repeat(auto-fit, minmax(130px, 1fr));
     gap: ${theme.spacing(1.5)};
+  `,
+  gapTileButton: css`
+    background: ${theme.colors.background.secondary};
+    border: 1px solid ${theme.colors.border.weak};
+    border-radius: ${theme.shape.radius.default};
+    padding: ${theme.spacing(1.5)};
+    cursor: pointer;
+    text-align: center;
+    &:hover {
+      border-color: ${theme.colors.border.medium};
+      background: ${theme.colors.action.hover};
+    }
+  `,
+  comparisonTable: css`
+    width: 100%;
+    border-collapse: collapse;
+    font-size: ${theme.typography.bodySmall.fontSize};
+    font-variant-numeric: tabular-nums;
+    th,
+    td {
+      padding: ${theme.spacing(0.75)} ${theme.spacing(1)};
+      border-bottom: 1px solid ${theme.colors.border.weak};
+      text-align: left;
+    }
+    th {
+      color: ${theme.colors.text.secondary};
+      font-weight: ${theme.typography.fontWeightMedium};
+    }
   `,
   usageCell: css`
     display: flex;

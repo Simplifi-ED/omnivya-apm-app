@@ -41,4 +41,49 @@ test.describe('Capacity', () => {
       { message: 'Right-sizing tab did not render' }
     );
   });
+
+  test('namespaces and nodes tabs switch cleanly and preserve URL state', async ({ page }) => {
+    await page
+      .getByRole('tab', { name: /Namespaces/i })
+      .first()
+      .click();
+    await expect(page).toHaveURL(/capTab=namespaces/);
+    await expectAnyVisible(
+      [page.getByText('Capacity metrics unavailable'), page.getByText('Namespaces'), page.locator('table')],
+      { message: 'Namespaces tab did not render' }
+    );
+
+    await page.getByRole('tab', { name: /Nodes/i }).first().click();
+    await expect(page).toHaveURL(/capTab=nodes/);
+    await expectAnyVisible(
+      [page.getByText('Capacity metrics unavailable'), page.getByText('Nodes'), page.locator('table')],
+      { message: 'Nodes tab did not render' }
+    );
+  });
+
+  test('predict drawer opens when namespaces have data and handles < 2h range', async ({ page }) => {
+    const predictBtn = page.getByRole('button', { name: /Predict CPU/i }).first();
+    if (await predictBtn.isVisible({ timeout: 5000 }).catch(() => false)) {
+      await predictBtn.click();
+      await expect(page.getByRole('dialog')).toBeVisible();
+      await expectAnyVisible(
+        [page.getByText('Widen the time range'), page.getByText(/Method:/i), page.getByText('No predict data')],
+        { message: 'Predict drawer did not render content' }
+      );
+    }
+  });
+
+  test('right-sizing workload filter chip renders when workload URL param is set', async ({ gotoPage, page }) => {
+    await gotoPage(`/${ROUTES.Capacity}?capTab=rightsizing&workload=orders-api`);
+    await expect(page).toHaveURL(/capTab=rightsizing/);
+    await expect(page).toHaveURL(/workload=orders-api/);
+    await expectAnyVisible(
+      [
+        page.getByRole('button', { name: /Workload: orders-api/i }),
+        page.getByText('No recommendations'),
+        page.getByText('Capacity metrics unavailable'),
+      ],
+      { message: 'Right-sizing workload filter view did not render' }
+    );
+  });
 });
