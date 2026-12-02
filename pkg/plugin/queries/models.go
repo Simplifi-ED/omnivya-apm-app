@@ -121,6 +121,38 @@ type PluginSettings struct {
 	// KnownTeams is an optional allow-list for owner.team values (docs/ownership.md).
 	// Empty = free text. When set, unknown teams still display but teamKnown=false.
 	KnownTeams []string `json:"knownTeams,omitempty"`
+
+	// Product analytics ClickHouse settings (all optional, default to default.events).
+	EventsDatabase string `json:"eventsDatabase,omitempty"`
+	EventsTable    string `json:"eventsTable,omitempty"`
+	RegistryTable  string `json:"registryTable,omitempty"`
+	MaxWindowDays  int    `json:"maxWindowDays,omitempty"`
+	PIIMode        string `json:"piiMode,omitempty"`
+}
+
+// AnalyticsSettings returns normalized product analytics settings with defaults applied.
+func (s PluginSettings) AnalyticsSettings() (database, table, registry string, maxWindowDays int, piiMode string) {
+	database = s.EventsDatabase
+	if database == "" {
+		database = CHDatabaseDefault
+	}
+	table = s.EventsTable
+	if table == "" {
+		table = "events"
+	}
+	registry = s.RegistryTable
+	if registry == "" {
+		registry = "events_registry"
+	}
+	maxWindowDays = s.MaxWindowDays
+	if maxWindowDays <= 0 {
+		maxWindowDays = 90
+	}
+	piiMode = s.PIIMode
+	if piiMode != "drop" {
+		piiMode = "hash"
+	}
+	return database, table, registry, maxWindowDays, piiMode
 }
 
 // Capabilities represents the detected OTel data capabilities.
@@ -141,12 +173,23 @@ type Capabilities struct {
 	// (ticket 18) — no fake profiles.
 	Pyroscope PyroscopeCapability `json:"pyroscope"`
 
+	// Analytics indicates whether the configured product analytics events table
+	// is present in ClickHouse.
+	Analytics AnalyticsCapability `json:"analytics"`
+
 	// Per-environment datasource availability
 	TempoByEnv map[string]DataSourceStatus `json:"tempoByEnv,omitempty"`
 	LokiByEnv  map[string]DataSourceStatus `json:"lokiByEnv,omitempty"`
 
 	// GrafanaURL is the base URL the backend uses for Grafana API calls.
 	GrafanaURL string `json:"grafanaUrl,omitempty"`
+}
+
+// AnalyticsCapability describes whether the product analytics events table is available.
+type AnalyticsCapability struct {
+	Available bool   `json:"available"`
+	Table     string `json:"table,omitempty"`
+	Error     string `json:"error,omitempty"`
 }
 
 // PyroscopeCapability describes a detected Pyroscope (or legacy Phlare)

@@ -1,0 +1,26 @@
+{
+  "uid": "analytics-retention",
+  "title": "Product Analytics Retention",
+  "tags": ["analytics", "clickhouse"],
+  "timezone": "utc",
+  "schemaVersion": 39,
+  "time": { "from": "now-30d", "to": "now" },
+  "panels": [
+    {
+      "id": 1,
+      "type": "table",
+      "title": "Weekly Cohort Retention",
+      "gridPos": { "h": 12, "w": 24, "x": 0, "y": 0 },
+      "datasource": { "type": "grafana-clickhouse-datasource", "uid": "clickhouse" },
+      "targets": [
+        {
+          "refId": "A",
+          "editorType": "sql",
+          "format": 1,
+          "queryType": "table",
+          "rawSql": "SELECT cohort_week, count() AS cohort_size, countIf(r[1] = 1) AS w0, countIf(r[2] = 1) AS w1, countIf(r[3] = 1) AS w2, countIf(r[4] = 1) AS w3 FROM (SELECT distinct_id, min(toStartOfWeek(ts)) AS cohort_week, retention(event = 'user_signed_up' AND toStartOfWeek(ts) = cohort_week, event = 'page_viewed' AND dateDiff('week', cohort_week, toStartOfWeek(ts)) = 1, event = 'page_viewed' AND dateDiff('week', cohort_week, toStartOfWeek(ts)) = 2, event = 'page_viewed' AND dateDiff('week', cohort_week, toStartOfWeek(ts)) = 3) AS r FROM default.events WHERE $__timeFilter(ts) GROUP BY distinct_id) GROUP BY cohort_week ORDER BY cohort_week DESC"
+        }
+      ]
+    }
+  ]
+}

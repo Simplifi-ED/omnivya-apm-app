@@ -71,4 +71,14 @@ export interface AppPluginSettings {
    * Unknown teams still display with teamKnown=false.
    */
   knownTeams?: string[];
+  /** Product analytics ClickHouse database (default: "default"). */
+  eventsDatabase?: string;
+  /** Product analytics events table (default: "events"). */
+  eventsTable?: string;
+  /** Optional event registry table (default: "events_registry"). */
+  registryTable?: string;
+  /** Max lookback window in days for funnel and retention queries (default: 90). */
+  maxWindowDays?: number;
+  /** PII handling mode for props matching denylist: "hash" (default) or "drop". */
+  piiMode?: 'hash' | 'drop';
 }

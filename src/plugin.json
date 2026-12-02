@@ -93,6 +93,54 @@
     },
     {
       "type": "page",
+      "name": "Trends",
+      "path": "/a/omnivya-apm-app/analytics/trends",
+      "icon": "chart-line",
+      "addToNav": true,
+      "role": "Viewer"
+    },
+    {
+      "type": "page",
+      "name": "Funnels",
+      "path": "/a/omnivya-apm-app/analytics/funnels",
+      "icon": "filter",
+      "addToNav": true,
+      "role": "Viewer"
+    },
+    {
+      "type": "page",
+      "name": "Retention",
+      "path": "/a/omnivya-apm-app/analytics/retention",
+      "icon": "table",
+      "addToNav": true,
+      "role": "Viewer"
+    },
+    {
+      "type": "page",
+      "name": "Paths",
+      "path": "/a/omnivya-apm-app/analytics/paths",
+      "icon": "share-alt",
+      "addToNav": true,
+      "role": "Viewer"
+    },
+    {
+      "type": "page",
+      "name": "Events",
+      "path": "/a/omnivya-apm-app/analytics/events",
+      "icon": "list-ul",
+      "addToNav": true,
+      "role": "Viewer"
+    },
+    {
+      "type": "page",
+      "name": "Persons",
+      "path": "/a/omnivya-apm-app/analytics/persons",
+      "icon": "users-alt",
+      "addToNav": true,
+      "role": "Viewer"
+    },
+    {
+      "type": "page",
       "icon": "cog",
       "name": "Configuration",
       "path": "/plugins/omnivya-apm-app",

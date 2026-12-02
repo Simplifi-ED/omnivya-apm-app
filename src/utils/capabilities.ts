@@ -50,8 +50,15 @@ export interface PyroscopeCapability {
   uid?: string;
 }
 
+export interface AnalyticsCapability {
+  available: boolean;
+  table?: string;
+  error?: string;
+}
+
 type CapabilitiesWithProfiling = Capabilities & {
   pyroscope?: PyroscopeCapability;
+  analytics?: AnalyticsCapability;
 };
 
 /**
@@ -62,6 +69,13 @@ type CapabilitiesWithProfiling = Capabilities & {
  */
 export function getPyroscope(caps: Capabilities | null): PyroscopeCapability | undefined {
   return (caps as CapabilitiesWithProfiling | null)?.pyroscope;
+}
+
+/**
+ * Reads the Product Analytics capability off the capabilities response.
+ */
+export function getAnalytics(caps: Capabilities | null): AnalyticsCapability | undefined {
+  return (caps as CapabilitiesWithProfiling | null)?.analytics;
 }
 
 /**

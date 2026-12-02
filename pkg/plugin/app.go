@@ -462,6 +462,15 @@ func (a *App) routes() []appRoute {
 		{"/ownership/coverage", a.handleFleetOwnership},
 		{"/alert-templates/{kind}", a.handleAlertTemplate},
 		{"/ops-watchlist", a.handleOpsWatchlist},
+		{"/analytics/trends", a.handleAnalyticsTrends},
+		{"/analytics/funnel", a.handleAnalyticsFunnel},
+		{"/analytics/retention", a.handleAnalyticsRetention},
+		{"/analytics/paths", a.handleAnalyticsPaths},
+		{"/analytics/events", a.handleAnalyticsEvents},
+		{"/analytics/events/{name}/sample", a.handleAnalyticsEventSample},
+		{"/analytics/events/{name}/props", a.handleAnalyticsEventProps},
+		{"/analytics/persons", a.handleAnalyticsPersons},
+		{"/analytics/persons/{id}", a.handleAnalyticsPersonDetail},
 		{"/ping", a.handlePing},
 	}
 }
