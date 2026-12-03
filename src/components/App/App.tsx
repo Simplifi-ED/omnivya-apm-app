@@ -16,6 +16,7 @@ const OpsStatusBoard = React.lazy(() => import('../../pages/OpsStatusBoard'));
 const Dependencies = React.lazy(() => import('../../pages/Dependencies'));
 const ServiceMap = React.lazy(() => import('../../pages/ServiceMap'));
 const DependencyDetail = React.lazy(() => import('../../pages/DependencyDetail'));
+const AnalyticsPage = React.lazy(() => import('../../pages/analytics/AnalyticsPage'));
 
 function FavoritesRedirect() {
   const { search } = useLocation();
@@ -173,6 +174,62 @@ function App(props: AppRootProps) {
             element={
               <ErrorBoundary label="Jobs inventory">
                 <JobsInventory />
+              </ErrorBoundary>
+            }
+          />
+          <Route
+            path={ROUTES.Analytics}
+            element={
+              <ErrorBoundary label="Analytics">
+                <AnalyticsPage />
+              </ErrorBoundary>
+            }
+          />
+          <Route
+            path={ROUTES.AnalyticsTrends}
+            element={
+              <ErrorBoundary label="Analytics">
+                <AnalyticsPage defaultTab="trends" />
+              </ErrorBoundary>
+            }
+          />
+          <Route
+            path={ROUTES.AnalyticsFunnels}
+            element={
+              <ErrorBoundary label="Analytics">
+                <AnalyticsPage defaultTab="funnels" />
+              </ErrorBoundary>
+            }
+          />
+          <Route
+            path={ROUTES.AnalyticsRetention}
+            element={
+              <ErrorBoundary label="Analytics">
+                <AnalyticsPage defaultTab="retention" />
+              </ErrorBoundary>
+            }
+          />
+          <Route
+            path={ROUTES.AnalyticsPaths}
+            element={
+              <ErrorBoundary label="Analytics">
+                <AnalyticsPage defaultTab="paths" />
+              </ErrorBoundary>
+            }
+          />
+          <Route
+            path={ROUTES.AnalyticsEvents}
+            element={
+              <ErrorBoundary label="Analytics">
+                <AnalyticsPage defaultTab="events" />
+              </ErrorBoundary>
+            }
+          />
+          <Route
+            path={ROUTES.AnalyticsPersons}
+            element={
+              <ErrorBoundary label="Analytics">
+                <AnalyticsPage defaultTab="persons" />
               </ErrorBoundary>
             }
           />

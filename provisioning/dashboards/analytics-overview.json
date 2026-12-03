@@ -1,0 +1,58 @@
+{
+  "uid": "analytics-overview",
+  "title": "Product Analytics Overview",
+  "tags": ["analytics", "clickhouse"],
+  "timezone": "utc",
+  "schemaVersion": 39,
+  "time": { "from": "now-7d", "to": "now" },
+  "panels": [
+    {
+      "id": 1,
+      "type": "timeseries",
+      "title": "DAU (Unique Users)",
+      "gridPos": { "h": 8, "w": 12, "x": 0, "y": 0 },
+      "datasource": { "type": "grafana-clickhouse-datasource", "uid": "clickhouse" },
+      "targets": [
+        {
+          "refId": "A",
+          "editorType": "sql",
+          "format": 0,
+          "queryType": "timeseries",
+          "rawSql": "SELECT toStartOfDay(ts) AS time, uniqExact(distinct_id) AS dau FROM default.events WHERE $__timeFilter(ts) GROUP BY time ORDER BY time"
+        }
+      ]
+    },
+    {
+      "id": 2,
+      "type": "table",
+      "title": "Top Events",
+      "gridPos": { "h": 8, "w": 12, "x": 12, "y": 0 },
+      "datasource": { "type": "grafana-clickhouse-datasource", "uid": "clickhouse" },
+      "targets": [
+        {
+          "refId": "A",
+          "editorType": "sql",
+          "format": 1,
+          "queryType": "table",
+          "rawSql": "SELECT event, count() AS total, uniqExact(distinct_id) AS users FROM default.events WHERE $__timeFilter(ts) GROUP BY event ORDER BY total DESC LIMIT 25"
+        }
+      ]
+    },
+    {
+      "id": 3,
+      "type": "barchart",
+      "title": "Signup to Payment Funnel",
+      "gridPos": { "h": 8, "w": 24, "x": 0, "y": 8 },
+      "datasource": { "type": "grafana-clickhouse-datasource", "uid": "clickhouse" },
+      "targets": [
+        {
+          "refId": "A",
+          "editorType": "sql",
+          "format": 1,
+          "queryType": "table",
+          "rawSql": "SELECT level, count() AS users FROM (SELECT distinct_id, windowFunnel(1209600, 'strict_order')(ts, event = 'user_signed_up', event = 'feature_used', event = 'payment_completed') AS level FROM default.events WHERE $__timeFilter(ts) GROUP BY distinct_id) GROUP BY level ORDER BY level"
+        }
+      ]
+    }
+  ]
+}

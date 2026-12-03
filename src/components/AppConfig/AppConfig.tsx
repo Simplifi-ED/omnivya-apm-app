@@ -64,6 +64,11 @@ type State = {
   serviceAccountToken: string;
   tokenConfigured: boolean;
   tokenReset: boolean;
+  eventsDatabase: string;
+  eventsTable: string;
+  registryTable: string;
+  maxWindowDays: string;
+  piiMode: 'hash' | 'drop';
 };
 
 function parseEnvOverrides(
@@ -122,6 +127,11 @@ const AppConfig = ({ plugin }: AppConfigProps) => {
     serviceAccountToken: '',
     tokenConfigured: secureJsonFields?.serviceAccountToken === true,
     tokenReset: false,
+    eventsDatabase: jsonData?.eventsDatabase || '',
+    eventsTable: jsonData?.eventsTable || '',
+    registryTable: jsonData?.registryTable || '',
+    maxWindowDays: jsonData?.maxWindowDays ? String(jsonData.maxWindowDays) : '',
+    piiMode: jsonData?.piiMode === 'drop' ? 'drop' : 'hash',
   });
   const [caps, setCaps] = useState<Capabilities | null>(null);
   const [detecting, setDetecting] = useState(false);
@@ -510,6 +520,11 @@ const AppConfig = ({ plugin }: AppConfigProps) => {
           return teams.length > 0 ? teams : undefined;
         })(),
         internalGrafanaUrl: state.internalGrafanaUrl.trim() || undefined,
+        eventsDatabase: state.eventsDatabase.trim() || undefined,
+        eventsTable: state.eventsTable.trim() || undefined,
+        registryTable: state.registryTable.trim() || undefined,
+        maxWindowDays: state.maxWindowDays.trim() ? Number(state.maxWindowDays.trim()) || undefined : undefined,
+        piiMode: state.piiMode,
       },
       secureJsonData: Object.keys(secureJsonData).length > 0 ? secureJsonData : undefined,
     } as any);
@@ -639,6 +654,49 @@ const AppConfig = ({ plugin }: AppConfigProps) => {
               onChange={onChange('pyroscopeUid')}
             />
           )}
+        </Field>
+      </FieldSet>
+
+      <FieldSet label="Product Analytics (Events)" className={s.marginTop}>
+        <p className={s.description}>
+          Configure the ClickHouse table storing OTel product analytics events (Trends, Funnels, Retention, Paths,
+          Events, Persons). Reuses the ClickHouse datasource above.
+        </p>
+        <Field label="Events database" description="Default: default">
+          <Input width={40} value={state.eventsDatabase} placeholder="default" onChange={onChange('eventsDatabase')} />
+        </Field>
+        <Field label="Events table" description="Default: events">
+          <Input width={40} value={state.eventsTable} placeholder="events" onChange={onChange('eventsTable')} />
+        </Field>
+        <Field label="Registry table" description="Optional event registry table (default: events_registry)">
+          <Input
+            width={40}
+            value={state.registryTable}
+            placeholder="events_registry"
+            onChange={onChange('registryTable')}
+          />
+        </Field>
+        <Field label="Max window (days)" description="Maximum lookback window for funnels and retention (default: 90)">
+          <Input
+            width={20}
+            type="number"
+            min={1}
+            max={365}
+            value={state.maxWindowDays}
+            placeholder="90"
+            onChange={onChange('maxWindowDays')}
+          />
+        </Field>
+        <Field label="PII handling mode" description="How props keys matching the PII denylist are handled">
+          <Combobox
+            options={[
+              { label: 'Hash (SHA-256 prefix)', value: 'hash' },
+              { label: 'Drop from props', value: 'drop' },
+            ]}
+            value={state.piiMode}
+            onChange={(v) => setState((prev) => ({ ...prev, piiMode: v?.value === 'drop' ? 'drop' : 'hash' }))}
+            width={30}
+          />
         </Field>
       </FieldSet>
 

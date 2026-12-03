@@ -6,6 +6,7 @@ import { GrafanaTheme2, dateTime } from '@grafana/data';
 import { css } from '@emotion/css';
 import { getJobs, JobEntry } from '../api/jobs';
 import { DataState } from '../components/DataState';
+import { MonitoringTabs } from '../components/HubTabsBar';
 import { SkeletonBar, TableSkeleton } from '../components/Skeleton';
 import { useTimeRange } from '../utils/timeRange';
 import { useAppNavigate, sanitizeParam } from '../utils/navigation';
@@ -253,6 +254,7 @@ function JobsInventory() {
   return (
     <PluginPage>
       <div className={styles.container}>
+        <MonitoringTabs active="jobs" />
         <DataState
           loading={loading}
           error={error}

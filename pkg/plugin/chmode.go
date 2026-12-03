@@ -94,6 +94,18 @@ func (a *App) detectClickStackCapabilities(ctx context.Context, ch *queries.Clic
 			}
 		}
 	}
+
+	evDB, evTable, _, _, _ := a.settings.AnalyticsSettings()
+	qualifiedEvents := evDB + "." + evTable
+	if res, err := ch.Query(ctx, chquery.DetectEventsTableSQL(evDB, evTable), opts); err == nil && res.RowCount() > 0 {
+		if chquery.ParseFloat(res.Maps()[0]["c"]) > 0 {
+			caps.Analytics = queries.AnalyticsCapability{Available: true, Table: qualifiedEvents}
+		} else {
+			caps.Analytics = queries.AnalyticsCapability{Available: false, Table: qualifiedEvents, Error: "events table not found"}
+		}
+	} else if err != nil {
+		caps.Analytics = queries.AnalyticsCapability{Available: false, Table: qualifiedEvents, Error: summarizeClickHouseError(err)}
+	}
 	return caps
 }
 

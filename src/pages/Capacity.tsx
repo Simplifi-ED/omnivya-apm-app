@@ -36,6 +36,7 @@ import {
   CapacityForecastResponse,
 } from '../api/capacity';
 import { DataState } from '../components/DataState';
+import { MonitoringTabs } from '../components/HubTabsBar';
 import { TableSkeleton } from '../components/Skeleton';
 import { useTimeRange } from '../utils/timeRange';
 import { useAppNavigate, sanitizeParam } from '../utils/navigation';
@@ -735,6 +736,7 @@ function Capacity() {
   return (
     <PluginPage>
       <Stack direction="column" gap={2}>
+        <MonitoringTabs active="capacity" />
         <Stack direction="row" justifyContent="space-between" alignItems="center" wrap="wrap" gap={2}>
           <Stack direction="row" gap={1.5} alignItems="center" wrap="wrap">
             <InlineField label="Namespace" noMargin>
@@ -837,8 +839,7 @@ function Capacity() {
                         </div>
                         {eff?.ratesAreEstimates && (
                           <Text variant="bodySmall" color="secondary">
-                            USD figures are rate-based estimates (${eff.cpuHourUsd}/vCPU-hr, ${eff.memoryGibHourUsd}
-                            /GiB-hr), not cloud billing.
+                            Estimated at ${eff.cpuHourUsd}/vCPU-hr and ${eff.memoryGibHourUsd}/GiB-hr.
                           </Text>
                         )}
                       </Stack>
@@ -884,7 +885,7 @@ function Capacity() {
                           columns={nsColumns}
                           data={filteredNamespaces}
                           getRowId={(r) => `${r.environment ?? ''}:${r.namespace}`}
-                          pageSize={tab === 'overview' ? 10 : 15}
+                          pageSize={tab === 'overview' ? 5 : 15}
                         />
                       </Stack>
                     </Box>
@@ -892,44 +893,46 @@ function Capacity() {
 
                   {tab === 'overview' && (
                     <>
-                      <Box
-                        padding={2}
-                        backgroundColor="secondary"
-                        borderColor="weak"
-                        borderStyle="solid"
-                        borderRadius="default"
-                      >
-                        <Stack direction="column" gap={1.5}>
-                          <Text element="h3" variant="h5">
-                            Top waste CPU
-                          </Text>
-                          <InteractiveTable
-                            columns={wasteColumns}
-                            data={topWasteCpu}
-                            getRowId={(r, i) => `${r.namespace}-${r.pod ?? ''}-${r.container}-${i}`}
-                            pageSize={10}
-                          />
-                        </Stack>
-                      </Box>
-                      <Box
-                        padding={2}
-                        backgroundColor="secondary"
-                        borderColor="weak"
-                        borderStyle="solid"
-                        borderRadius="default"
-                      >
-                        <Stack direction="column" gap={1.5}>
-                          <Text element="h3" variant="h5">
-                            Top waste memory
-                          </Text>
-                          <InteractiveTable
-                            columns={wasteMemColumns}
-                            data={topWasteMem}
-                            getRowId={(r, i) => `mem-${r.namespace}-${r.pod ?? ''}-${r.container}-${i}`}
-                            pageSize={10}
-                          />
-                        </Stack>
-                      </Box>
+                      <div className={styles.wasteGrid}>
+                        <Box
+                          padding={2}
+                          backgroundColor="secondary"
+                          borderColor="weak"
+                          borderStyle="solid"
+                          borderRadius="default"
+                        >
+                          <Stack direction="column" gap={1.5}>
+                            <Text element="h3" variant="h5">
+                              Top waste CPU
+                            </Text>
+                            <InteractiveTable
+                              columns={wasteColumns}
+                              data={topWasteCpu}
+                              getRowId={(r, i) => `${r.namespace}-${r.pod ?? ''}-${r.container}-${i}`}
+                              pageSize={5}
+                            />
+                          </Stack>
+                        </Box>
+                        <Box
+                          padding={2}
+                          backgroundColor="secondary"
+                          borderColor="weak"
+                          borderStyle="solid"
+                          borderRadius="default"
+                        >
+                          <Stack direction="column" gap={1.5}>
+                            <Text element="h3" variant="h5">
+                              Top waste memory
+                            </Text>
+                            <InteractiveTable
+                              columns={wasteMemColumns}
+                              data={topWasteMem}
+                              getRowId={(r, i) => `mem-${r.namespace}-${r.pod ?? ''}-${r.container}-${i}`}
+                              pageSize={5}
+                            />
+                          </Stack>
+                        </Box>
+                      </div>
                       <Box
                         padding={2}
                         backgroundColor="secondary"
@@ -945,7 +948,7 @@ function Capacity() {
                             columns={riskColumns}
                             data={topRiskContainers}
                             getRowId={(r, i) => `risk-${r.namespace}-${r.pod ?? ''}-${r.container}-${i}`}
-                            pageSize={10}
+                            pageSize={5}
                           />
                         </Stack>
                       </Box>
@@ -1359,6 +1362,11 @@ const getStyles = (theme: GrafanaTheme2) => ({
     grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
     gap: ${theme.spacing(1.5)};
   `,
+  wasteGrid: css`
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(460px, 1fr));
+    gap: ${theme.spacing(2)};
+  `,
   tileGrid: css`
     display: grid;
     grid-template-columns: repeat(auto-fit, minmax(130px, 1fr));
@@ -1371,6 +1379,9 @@ const getStyles = (theme: GrafanaTheme2) => ({
     padding: ${theme.spacing(1.5)};
     cursor: pointer;
     text-align: center;
+    transition:
+      border-color 120ms ease-out,
+      background-color 120ms ease-out;
     &:hover {
       border-color: ${theme.colors.border.medium};
       background: ${theme.colors.action.hover};

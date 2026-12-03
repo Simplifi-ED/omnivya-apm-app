@@ -16,6 +16,7 @@ import { ServiceMapPanel } from '../components/ServiceMapPanel/ServiceMapPanel';
 import { CopyMermaidButton } from '../components/CopyMermaidButton';
 import { HeaderTimeControls } from '../components/HeaderTimeControls';
 import { DataState } from '../components/DataState';
+import { TopologyTabs } from '../components/HubTabsBar';
 import { PanelSkeleton } from '../components/Skeleton';
 import { typographyFontSize } from '../utils/themeTypography';
 import { PLUGIN_BASE_URL } from '../constants';
@@ -119,6 +120,7 @@ function ServiceMap() {
   return (
     <PluginPage layout={PageLayoutType.Canvas}>
       <div className={styles.container}>
+        <TopologyTabs active="service-map" />
         <div className={styles.headerRow}>
           <p className={styles.description}>
             Global service topology grouped by team. Each node is one namespace and edges show traffic between teams —

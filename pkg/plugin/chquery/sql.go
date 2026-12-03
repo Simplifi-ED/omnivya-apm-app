@@ -231,3 +231,12 @@ func ParseInt64(v any) int64 {
 		return 0
 	}
 }
+
+// DetectEventsTableSQL checks whether the configured product analytics events table exists.
+func DetectEventsTableSQL(database, table string) string {
+	return fmt.Sprintf(
+		"SELECT count() AS c FROM system.tables WHERE database = %s AND name = %s",
+		queries.QuoteClickHouseString(database),
+		queries.QuoteClickHouseString(table),
+	)
+}

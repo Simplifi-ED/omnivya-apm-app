@@ -1,0 +1,42 @@
+{
+  "uid": "analytics-events-health",
+  "title": "Product Analytics Events Health",
+  "tags": ["analytics", "clickhouse"],
+  "timezone": "utc",
+  "schemaVersion": 39,
+  "time": { "from": "now-24h", "to": "now" },
+  "panels": [
+    {
+      "id": 1,
+      "type": "timeseries",
+      "title": "Event Volume",
+      "gridPos": { "h": 8, "w": 12, "x": 0, "y": 0 },
+      "datasource": { "type": "grafana-clickhouse-datasource", "uid": "clickhouse" },
+      "targets": [
+        {
+          "refId": "A",
+          "editorType": "sql",
+          "format": 0,
+          "queryType": "timeseries",
+          "rawSql": "SELECT toStartOfHour(ts) AS time, count() AS events FROM default.events WHERE $__timeFilter(ts) GROUP BY time ORDER BY time"
+        }
+      ]
+    },
+    {
+      "id": 2,
+      "type": "stat",
+      "title": "Missing distinct_id %",
+      "gridPos": { "h": 8, "w": 12, "x": 12, "y": 0 },
+      "datasource": { "type": "grafana-clickhouse-datasource", "uid": "clickhouse" },
+      "targets": [
+        {
+          "refId": "A",
+          "editorType": "sql",
+          "format": 1,
+          "queryType": "table",
+          "rawSql": "SELECT round(100.0 * countIf(distinct_id = '') / greatest(count(), 1), 2) AS missing_pct FROM default.events WHERE $__timeFilter(ts)"
+        }
+      ]
+    }
+  ]
+}

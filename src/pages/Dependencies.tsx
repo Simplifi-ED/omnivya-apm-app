@@ -9,6 +9,7 @@ import { useTimeRange } from '../utils/timeRange';
 import { useAppNavigate, sanitizeParam } from '../utils/navigation';
 import { DepTypeIcon, formatDepType } from '../components/DepTypeIcon';
 import { HeaderTimeControls } from '../components/HeaderTimeControls';
+import { TopologyTabs } from '../components/HubTabsBar';
 import { SkeletonBar, TableSkeleton } from '../components/Skeleton';
 import { SortHeader, ImpactBar, useTableSort, getTableStyles } from '../components/SortableTable';
 import { useFetch } from '../utils/useFetch';
@@ -110,6 +111,7 @@ function Dependencies() {
   return (
     <PluginPage layout={PageLayoutType.Canvas}>
       <div className={styles.container}>
+        <TopologyTabs active="dependencies" />
         <div className={styles.headerRow}>
           <p className={styles.description}>
             External dependencies detected from service graph edges. Shows databases, caches, message brokers, and other

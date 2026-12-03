@@ -46,39 +46,16 @@
   "includes": [
     {
       "type": "page",
-      "name": "Services",
+      "name": "Monitoring",
       "path": "/a/omnivya-apm-app/services",
+      "icon": "apps",
       "addToNav": true,
       "defaultNav": true,
       "role": "Viewer"
     },
     {
       "type": "page",
-      "name": "Jobs",
-      "path": "/a/omnivya-apm-app/jobs",
-      "icon": "calendar-alt",
-      "addToNav": true,
-      "role": "Viewer"
-    },
-    {
-      "type": "page",
-      "name": "Capacity",
-      "path": "/a/omnivya-apm-app/capacity",
-      "icon": "cube",
-      "addToNav": true,
-      "role": "Viewer"
-    },
-    {
-      "type": "page",
-      "name": "My Apps",
-      "path": "/a/omnivya-apm-app/favorites",
-      "icon": "favorite",
-      "addToNav": true,
-      "role": "Viewer"
-    },
-    {
-      "type": "page",
-      "name": "Ops Status",
+      "name": "Status",
       "path": "/a/omnivya-apm-app/ops",
       "icon": "monitor",
       "addToNav": true,
@@ -94,8 +71,9 @@
     },
     {
       "type": "page",
-      "name": "Dependencies",
-      "path": "/a/omnivya-apm-app/dependencies",
+      "name": "Analytics",
+      "path": "/a/omnivya-apm-app/analytics",
+      "icon": "chart-line",
       "addToNav": true,
       "role": "Viewer"
     },

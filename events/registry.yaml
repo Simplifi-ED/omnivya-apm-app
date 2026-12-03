@@ -1,0 +1,34 @@
+# Canonical product analytics event registry (object_verb, snake_case).
+# Used by backend validation/pickers and frontend EventPicker/PropPicker.
+events:
+  - name: page_viewed
+    description: User viewed a page or route
+    props: [path, referrer, title, utm_source, utm_medium, utm_campaign]
+  - name: user_signed_up
+    description: User created an account
+    props: [method, plan, referral_code]
+  - name: user_logged_in
+    description: User authenticated
+    props: [method]
+  - name: identify
+    description: Identity link event mapping anon_id to user_id
+    props: [method]
+  - name: feature_used
+    description: User interacted with a core product feature
+    props: [feature, action, surface]
+  - name: checkout_started
+    description: User entered checkout flow
+    props: [plan, currency, interval]
+  - name: payment_completed
+    description: Payment succeeded
+    props: [plan, currency, amount_cents, interval]
+  - name: error_shown
+    description: User-facing error surfaced in UI
+    props: [code, surface]
+pii_denylist:
+  - email
+  - ip
+  - phone
+  - password
+  - token
+  - secret

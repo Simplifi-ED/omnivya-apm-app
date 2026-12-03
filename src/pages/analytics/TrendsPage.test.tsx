@@ -1,0 +1,83 @@
+import React from 'react';
+import { fireEvent, render, screen } from '@testing-library/react';
+import { MemoryRouter } from 'react-router-dom';
+import TrendsPage from './TrendsPage';
+
+const mockUseFetch = jest.fn();
+
+jest.mock('@grafana/scenes', () => {
+  const panel = () => ({ setTitle: () => panel(), setData: () => panel(), build: () => ({}) });
+  return {
+    EmbeddedScene: jest.fn().mockImplementation((cfg: unknown) => ({ ...(cfg as object), Component: () => null })),
+    SceneDataNode: jest.fn().mockImplementation(() => ({ setState: jest.fn() })),
+    SceneFlexLayout: jest.fn(),
+    SceneFlexItem: jest.fn(),
+    PanelBuilders: { timeseries: panel, barchart: panel },
+  };
+});
+
+jest.mock('../../utils/useFetch', () => ({
+  useFetch: (...args: unknown[]) => mockUseFetch(...args),
+}));
+
+jest.mock('../../utils/capabilities', () => ({
+  useCapabilities: () => ({
+    caps: { environments: ['prod'], analytics: { available: true, table: 'default.events' } },
+    loading: false,
+  }),
+  getAnalytics: (caps: any) => caps?.analytics,
+}));
+
+jest.mock('../../utils/timeRange', () => ({
+  useTimeRange: () => ({ from: 'now-7d', to: 'now', fromMs: 1000, toMs: 2000, refresh: jest.fn() }),
+}));
+
+describe('TrendsPage', () => {
+  beforeEach(() => {
+    mockUseFetch.mockReturnValue({
+      data: { columns: ['series', 't', 'breakdown', 'v'], rows: [], meta: { query_ms: 1, rows_scanned: 0 } },
+      loading: false,
+      error: null,
+      refetch: jest.fn(),
+    });
+  });
+
+  it('renders empty state when no events exist in range', () => {
+    render(
+      <MemoryRouter>
+        <TrendsPage />
+      </MemoryRouter>
+    );
+    expect(screen.getByText('Trends')).toBeInTheDocument();
+    expect(screen.getByText('No events in range')).toBeInTheDocument();
+  });
+
+  it('supports adding a series and switching to table view', async () => {
+    mockUseFetch.mockReturnValue({
+      data: {
+        columns: ['series', 't', 'breakdown', 'v'],
+        rows: [
+          ['page_viewed', '2026-12-01T00:00:00Z', '', 42],
+          ['page_viewed', '2026-12-02T00:00:00Z', '', 58],
+        ],
+        meta: { query_ms: 2, rows_scanned: 100 },
+      },
+      loading: false,
+      error: null,
+      refetch: jest.fn(),
+    });
+
+    render(
+      <MemoryRouter>
+        <TrendsPage embedded />
+      </MemoryRouter>
+    );
+
+    expect(screen.getByText('100')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Add series' }));
+    expect(screen.getByText('Series 2')).toBeInTheDocument();
+
+    fireEvent.click(screen.getByText('Table'));
+    expect(await screen.findByText('42')).toBeInTheDocument();
+  });
+});
