@@ -84,7 +84,8 @@ function timeParams(fromMs: number, toMs: number): Record<string, string> {
 }
 
 async function getAnalytics<T>(path: string, params?: Record<string, string>): Promise<T> {
-  const qs = params ? `?${new URLSearchParams(params).toString()}` : '';
+  const query = params ? new URLSearchParams(params).toString() : '';
+  const qs = query ? `?${query}` : '';
   const response = await lastValueFrom(getBackendSrv().fetch<T>({ url: `${BASE_URL}${path}${qs}`, method: 'GET' }));
   return response.data;
 }

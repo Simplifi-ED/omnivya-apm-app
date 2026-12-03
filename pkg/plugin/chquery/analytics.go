@@ -320,7 +320,7 @@ func FunnelSQL(cfg AnalyticsTableCfg, req FunnelRequest) (string, error) {
 	where := strings.Join(baseConds, " AND ")
 
 	return fmt.Sprintf(
-		"SELECT level, count() AS users FROM (SELECT distinct_id, windowFunnel(%d, %s)(ts, %s) AS level FROM %s WHERE %s GROUP BY distinct_id) GROUP BY level ORDER BY level ASC LIMIT 100",
+		"SELECT level, count() AS users FROM (SELECT distinct_id, windowFunnel(%d, %s)(toDateTime(ts), %s) AS level FROM %s WHERE %s GROUP BY distinct_id) GROUP BY level ORDER BY level ASC LIMIT 100",
 		winSec, mode, strings.Join(stepConds, ", "), tbl, where,
 	), nil
 }
