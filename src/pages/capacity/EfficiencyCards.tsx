@@ -10,7 +10,7 @@ type Props = {
   timeLabel?: string;
 };
 
-export function EfficiencyCards({ population, timeLabel = 'Selected range' }: Props) {
+export function EfficiencyCards({ population }: Props) {
   const styles = useStyles2(getStyles);
   const clusters = population?.clusters;
   const nodes = population?.nodes;
@@ -19,17 +19,17 @@ export function EfficiencyCards({ population, timeLabel = 'Selected range' }: Pr
   const cards = [
     {
       title: 'Cluster efficiency',
-      countLabel: `${clusters?.total ?? 0} clusters total`,
+      countLabel: `${clusters?.total ?? 0} clusters`,
       bands: clusters?.bands,
     },
     {
       title: 'Node efficiency',
-      countLabel: `${nodes?.total ?? 0} nodes total`,
+      countLabel: `${nodes?.total ?? 0} nodes`,
       bands: nodes?.bands,
     },
     {
       title: 'Namespace efficiency',
-      countLabel: `${namespaces?.total ?? 0} namespaces total`,
+      countLabel: `${namespaces?.total ?? 0} namespaces`,
       bands: namespaces?.bands,
     },
   ];
@@ -52,12 +52,9 @@ export function EfficiencyCards({ population, timeLabel = 'Selected range' }: Pr
                   {c.title}
                 </Text>
                 <Text variant="bodySmall" color="secondary">
-                  {timeLabel}
+                  {c.countLabel}
                 </Text>
               </Stack>
-              <Text variant="bodySmall" color="secondary">
-                {c.countLabel}
-              </Text>
               <Stack direction="column" gap={1}>
                 <SegmentedEfficiencyBar label="CPU" band={c.bands?.cpu} />
                 <SegmentedEfficiencyBar label="Memory" band={c.bands?.mem} />
