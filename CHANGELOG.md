@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.36.1](https://github.com/Simplifi-ED/omnivya-apm-app/compare/omnivya-apm-app-v0.36.0...omnivya-apm-app-v0.36.1) (2026-12-03)
+
+
+### Bug Fixes
+
+* **analytics:** cast windowFunnel timestamp to DateTime and omit empty query string ([#43](https://github.com/Simplifi-ED/omnivya-apm-app/issues/43)) ([912ce11](https://github.com/Simplifi-ED/omnivya-apm-app/commit/912ce118b80f7d1ada8bf172626d604f226d46fb))
+
 ## [0.36.0](https://github.com/Simplifi-ED/omnivya-apm-app/compare/omnivya-apm-app-v0.35.1...omnivya-apm-app-v0.36.0) (2026-12-03)
 
 
