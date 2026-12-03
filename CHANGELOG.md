@@ -1,5 +1,39 @@
 # Changelog
 
+## [0.36.0](https://github.com/Simplifi-ED/omnivya-apm-app/compare/omnivya-apm-app-v0.35.1...omnivya-apm-app-v0.36.0) (2026-12-03)
+
+
+### Features
+
+* add product analytics pages and clickhouse endpoints ([b7bac6c](https://github.com/Simplifi-ED/omnivya-apm-app/commit/b7bac6c8ce13bfb80862c8e055e60ddca9060990))
+* add product analytics pages and ClickHouse endpoints ([3979b7b](https://github.com/Simplifi-ED/omnivya-apm-app/commit/3979b7b77d2026d228dea207b91743215088e9ee))
+* **analytics:** upgrade UI to Grafana workbench layout ([b181a9d](https://github.com/Simplifi-ED/omnivya-apm-app/commit/b181a9de239fdb7e35ce90295b82e91ec7c7b9f2))
+* **capacity:** enhance capacity metrics and filtering capabilities ([cd2f5af](https://github.com/Simplifi-ED/omnivya-apm-app/commit/cd2f5afdbbf9eed6f86cc7b779d7fa6299b37841))
+* **capacity:** enhance capacity metrics and frontend efficiency features ([d9046ec](https://github.com/Simplifi-ED/omnivya-apm-app/commit/d9046ecfc8709d905eda556a5f404a0ce592d742))
+* **capacity:** enhance capacity page with new PredictChartPanel and efficiency visualizations ([19cc963](https://github.com/Simplifi-ED/omnivya-apm-app/commit/19cc9630a26c316d51b6d868c533b969a4a9722b))
+* **capacity:** enhance ClickHouse integration and update documentation ([8837e76](https://github.com/Simplifi-ED/omnivya-apm-app/commit/8837e7693269d43264954da00f57c773be01d93e))
+* **capacity:** introduce capacity endpoints and documentation ([e422b34](https://github.com/Simplifi-ED/omnivya-apm-app/commit/e422b343cdfae0debfe2fceee1a7fa9e76719a54))
+* **capacity:** VPA-style lower/target/upper bounds for right-sizing YAML ([6b853d7](https://github.com/Simplifi-ED/omnivya-apm-app/commit/6b853d7a5bee8342789ac91f780cccb95352a13b))
+* fold sidebar into tabbed Monitoring, Service Map, and Analytics hubs ([11749b7](https://github.com/Simplifi-ED/omnivya-apm-app/commit/11749b7b8935f7a1e2f9720e508771780e9d2af0))
+* **ui:** enhance HeaderTimeControls and JobsInventory with InlineField components ([ced4cdd](https://github.com/Simplifi-ED/omnivya-apm-app/commit/ced4cddbc472e3d9da3fad795905092c5f5cccb6))
+
+
+### Bug Fixes
+
+* capacity gaps and userjourney updates ([3c3b12d](https://github.com/Simplifi-ED/omnivya-apm-app/commit/3c3b12d1d0457d0f4eb344c19ec34070fdcc22b3))
+* **capacity:** address review findings and update e2e tabs ([2ab562a](https://github.com/Simplifi-ED/omnivya-apm-app/commit/2ab562ae5b8f05c8364832289b1fc24c0c04510c))
+* **capacity:** rate Path B counters with reset-aware lag increases ([96df7c7](https://github.com/Simplifi-ED/omnivya-apm-app/commit/96df7c764930119d7c666e6f76145c7ab1056f81))
+* coderabbit issues fixed ([e232fef](https://github.com/Simplifi-ED/omnivya-apm-app/commit/e232fef364d9c0a528e94b0c8cc6ebcf0eb103b3))
+* declutter Capacity overview tables and efficiency card labels ([e6ed34b](https://github.com/Simplifi-ED/omnivya-apm-app/commit/e6ed34b95dc865126f3e88cb98abfd5bc6c854b8))
+* gate analytics queries on table availability and handle UNKNOWN_TABLE ([5460c26](https://github.com/Simplifi-ED/omnivya-apm-app/commit/5460c2606196e88f1753dffaaaba2192e17b1c4e))
+* simplify analytics controls, replace unlabeled switches, and declutter empty state ([4abb79e](https://github.com/Simplifi-ED/omnivya-apm-app/commit/4abb79ea0bd1d9f9adfa1a387cbc2811fcab9129))
+* update deps for security ([9edb44f](https://github.com/Simplifi-ED/omnivya-apm-app/commit/9edb44f2402ba90e4e082c3a630fbd4153c578eb))
+
+
+### Documentation
+
+* **capacity:** update documentation and improve frontend for capacity features ([b1f8e45](https://github.com/Simplifi-ED/omnivya-apm-app/commit/b1f8e455628d53b83c5c24014d68570dbd6d45c0))
+
 ## [0.35.1](https://github.com/Simplifi-ED/omnivya-apm-app/compare/omnivya-apm-app-v0.35.0...omnivya-apm-app-v0.35.1) (2026-11-05)
 
 
