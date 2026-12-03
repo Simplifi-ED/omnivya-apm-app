@@ -1,6 +1,6 @@
 import React, { useMemo, useState } from 'react';
 import { PluginPage } from '@grafana/runtime';
-import { Button, Combobox, InlineField, Stack, Switch, useStyles2 } from '@grafana/ui';
+import { Checkbox, Combobox, InlineField, Stack, useStyles2 } from '@grafana/ui';
 import { GrafanaTheme2, PageLayoutType } from '@grafana/data';
 import { css } from '@emotion/css';
 import { useNavigate } from 'react-router-dom';
@@ -75,9 +75,9 @@ function FunnelsPage({ embedded = false }: { embedded?: boolean }) {
   const firstCount = stepStats[0]?.reached ?? 0;
 
   const controls = (
-    <Stack direction="row" gap={1} alignItems="center" wrap="wrap" justifyContent="space-between">
-      <Stack direction="row" gap={1} alignItems="center" wrap="wrap">
-        <InlineField label="Window" transparent>
+    <Stack direction="row" gap={1.5} alignItems="center" wrap="wrap" justifyContent="space-between">
+      <Stack direction="row" gap={1.5} alignItems="center" wrap="wrap">
+        <InlineField label="Window" transparent noMargin>
           <Combobox
             options={WINDOW_OPTIONS}
             value={windowSeconds}
@@ -85,14 +85,11 @@ function FunnelsPage({ embedded = false }: { embedded?: boolean }) {
             width={16}
           />
         </InlineField>
-        <Switch
+        <Checkbox
           label="First occurrence only"
           value={firstOccurrenceOnly}
           onChange={(e) => setFirstOccurrenceOnly(e.currentTarget.checked)}
         />
-        <Button size="sm" variant="secondary" onClick={refetch}>
-          Run
-        </Button>
       </Stack>
       <SqlPreviewButton sql={data?.meta?.sql} />
     </Stack>
@@ -100,19 +97,13 @@ function FunnelsPage({ embedded = false }: { embedded?: boolean }) {
 
   const body = (
     <>
-      {embedded ? (
-        <div style={{ marginBottom: 16 }}>{controls}</div>
-      ) : (
-        <>
-          <div className={styles.header}>
-            <h2>Funnels</h2>
-            <SqlPreviewButton sql={data?.meta?.sql} />
-          </div>
-          <AnalyticsFilterBar onRefresh={refetch} isLoading={loading}>
-            {controls}
-          </AnalyticsFilterBar>
-        </>
+      {!embedded && (
+        <div className={styles.header}>
+          <h2>Funnels</h2>
+          <AnalyticsFilterBar onRefresh={refetch} isLoading={loading} />
+        </div>
       )}
+      <div className={styles.controlsBox}>{controls}</div>
 
       <div className={styles.builderBox}>
         <StepBuilder steps={steps} onChange={setSteps} />
@@ -170,12 +161,11 @@ const getStyles = (theme: GrafanaTheme2) => ({
     justify-content: space-between;
     margin-bottom: ${theme.spacing(2)};
   `,
+  controlsBox: css`
+    margin-bottom: ${theme.spacing(1.5)};
+  `,
   builderBox: css`
     margin-bottom: ${theme.spacing(2)};
-    padding: ${theme.spacing(1.5)};
-    background: ${theme.colors.background.secondary};
-    border: 1px solid ${theme.colors.border.weak};
-    border-radius: ${theme.shape.radius.default};
   `,
   bars: css`
     display: flex;

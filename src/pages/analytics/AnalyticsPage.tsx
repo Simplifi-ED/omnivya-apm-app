@@ -50,6 +50,7 @@ export function AnalyticsPage({ defaultTab = 'trends' }: { defaultTab?: Analytic
           <Text element="h2" variant="h2">
             Analytics
           </Text>
+          <AnalyticsFilterBar />
         </div>
 
         <TabsBar>
@@ -63,8 +64,6 @@ export function AnalyticsPage({ defaultTab = 'trends' }: { defaultTab?: Analytic
             />
           ))}
         </TabsBar>
-
-        <AnalyticsFilterBar />
 
         <TabContent className={styles.content}>
           <ErrorBoundary label={`Analytics ${activeTab}`} resetKeys={[activeTab]}>
@@ -86,9 +85,11 @@ const getStyles = (theme: GrafanaTheme2) => ({
     display: flex;
     align-items: center;
     justify-content: space-between;
+    flex-wrap: wrap;
+    gap: ${theme.spacing(1.5)};
   `,
   content: css`
-    padding-top: ${theme.spacing(1)};
+    padding-top: ${theme.spacing(0.5)};
   `,
 });
 

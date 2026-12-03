@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { PluginPage } from '@grafana/runtime';
-import { Button, Combobox, InlineField, Stack, useStyles2 } from '@grafana/ui';
+import { Combobox, InlineField, Stack, useStyles2 } from '@grafana/ui';
 import { GrafanaTheme2, PageLayoutType } from '@grafana/data';
 import { css } from '@emotion/css';
 import { queryRetention } from '../../api/productAnalytics';
@@ -49,15 +49,15 @@ function RetentionPage({ embedded = false }: { embedded?: boolean }) {
   );
 
   const controls = (
-    <Stack direction="row" gap={1} alignItems="center" wrap="wrap" justifyContent="space-between">
-      <Stack direction="row" gap={1} alignItems="center" wrap="wrap">
-        <InlineField label="Start" transparent>
+    <Stack direction="row" gap={1.5} alignItems="center" wrap="wrap" justifyContent="space-between">
+      <Stack direction="row" gap={1.5} alignItems="center" wrap="wrap">
+        <InlineField label="Start" transparent noMargin>
           <EventPicker value={startEvent} onChange={setStartEvent} width={22} />
         </InlineField>
-        <InlineField label="Return" transparent>
+        <InlineField label="Return" transparent noMargin>
           <EventPicker value={returnEvent} onChange={setReturnEvent} width={22} />
         </InlineField>
-        <InlineField label="Period" transparent>
+        <InlineField label="Period" transparent noMargin>
           <Combobox
             options={PERIOD_OPTIONS}
             value={period}
@@ -65,7 +65,7 @@ function RetentionPage({ embedded = false }: { embedded?: boolean }) {
             width={14}
           />
         </InlineField>
-        <InlineField label="Cohorts" transparent>
+        <InlineField label="Cohorts" transparent noMargin>
           <Combobox
             options={COHORT_SIZES}
             value={cohortSize}
@@ -73,9 +73,6 @@ function RetentionPage({ embedded = false }: { embedded?: boolean }) {
             width={16}
           />
         </InlineField>
-        <Button size="sm" variant="secondary" onClick={refetch}>
-          Run
-        </Button>
       </Stack>
       <SqlPreviewButton sql={data?.meta?.sql} />
     </Stack>
@@ -83,19 +80,13 @@ function RetentionPage({ embedded = false }: { embedded?: boolean }) {
 
   const body = (
     <>
-      {embedded ? (
-        <div style={{ marginBottom: 16 }}>{controls}</div>
-      ) : (
-        <>
-          <div className={styles.header}>
-            <h2>Retention</h2>
-            <SqlPreviewButton sql={data?.meta?.sql} />
-          </div>
-          <AnalyticsFilterBar onRefresh={refetch} isLoading={loading}>
-            {controls}
-          </AnalyticsFilterBar>
-        </>
+      {!embedded && (
+        <div className={styles.header}>
+          <h2>Retention</h2>
+          <AnalyticsFilterBar onRefresh={refetch} isLoading={loading} />
+        </div>
       )}
+      <div style={{ marginBottom: 16 }}>{controls}</div>
 
       {loading && <PanelSkeleton height={280} />}
       {!loading && error && <AnalyticsEmptyState analyticsCap={analyticsCap} message={error} />}

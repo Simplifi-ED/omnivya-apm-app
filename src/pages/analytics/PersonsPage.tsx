@@ -68,29 +68,13 @@ function PersonsPage({ embedded = false }: { embedded?: boolean }) {
 
   const body = (
     <>
-      {embedded ? (
-        <div style={{ marginBottom: 16 }}>{searchControls}</div>
-      ) : (
-        <>
-          <div className={styles.header}>
-            <h2>Persons</h2>
-            <SqlPreviewButton sql={data?.meta?.sql} />
-          </div>
-          <AnalyticsFilterBar onRefresh={refetch} isLoading={loading}>
-            <form onSubmit={onSearch} className={styles.searchForm}>
-              <Input
-                width={32}
-                value={queryInput}
-                placeholder="Search distinct_id or anon_id..."
-                onChange={(e) => setQueryInput(e.currentTarget.value)}
-              />
-              <Button type="submit" size="sm" variant="secondary">
-                Search
-              </Button>
-            </form>
-          </AnalyticsFilterBar>
-        </>
+      {!embedded && (
+        <div className={styles.header}>
+          <h2>Persons</h2>
+          <AnalyticsFilterBar onRefresh={refetch} isLoading={loading} />
+        </div>
       )}
+      <div style={{ marginBottom: 16 }}>{searchControls}</div>
 
       {loading && <PanelSkeleton height={280} />}
       {!loading && error && <AnalyticsEmptyState analyticsCap={analyticsCap} message={error} />}

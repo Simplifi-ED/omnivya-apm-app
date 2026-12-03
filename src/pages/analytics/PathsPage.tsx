@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { PluginPage } from '@grafana/runtime';
-import { Button, Combobox, InlineField, Input, Stack, useStyles2 } from '@grafana/ui';
+import { Combobox, InlineField, Input, Stack, useStyles2 } from '@grafana/ui';
 import { GrafanaTheme2, PageLayoutType } from '@grafana/data';
 import { css } from '@emotion/css';
 import { queryPaths } from '../../api/productAnalytics';
@@ -43,12 +43,12 @@ function PathsPage({ embedded = false }: { embedded?: boolean }) {
   );
 
   const controls = (
-    <Stack direction="row" gap={1} alignItems="center" wrap="wrap" justifyContent="space-between">
-      <Stack direction="row" gap={1} alignItems="center" wrap="wrap">
-        <InlineField label="Start event" transparent>
+    <Stack direction="row" gap={1.5} alignItems="center" wrap="wrap" justifyContent="space-between">
+      <Stack direction="row" gap={1.5} alignItems="center" wrap="wrap">
+        <InlineField label="Start event" transparent noMargin>
           <EventPicker value={startEvent} onChange={setStartEvent} placeholder="Any event..." allowClear width={24} />
         </InlineField>
-        <InlineField label="Depth" transparent>
+        <InlineField label="Depth" transparent noMargin>
           <Combobox
             options={DEPTH_OPTIONS}
             value={depth}
@@ -56,7 +56,7 @@ function PathsPage({ embedded = false }: { embedded?: boolean }) {
             width={14}
           />
         </InlineField>
-        <InlineField label="Min users" transparent>
+        <InlineField label="Min users" transparent noMargin>
           <Input
             type="number"
             width={10}
@@ -65,9 +65,6 @@ function PathsPage({ embedded = false }: { embedded?: boolean }) {
             onChange={(e) => setMinUsers(Math.max(1, Number(e.currentTarget.value) || 10))}
           />
         </InlineField>
-        <Button size="sm" variant="secondary" onClick={refetch}>
-          Run
-        </Button>
       </Stack>
       <SqlPreviewButton sql={data?.meta?.sql} />
     </Stack>
@@ -75,19 +72,13 @@ function PathsPage({ embedded = false }: { embedded?: boolean }) {
 
   const body = (
     <>
-      {embedded ? (
-        <div style={{ marginBottom: 16 }}>{controls}</div>
-      ) : (
-        <>
-          <div className={styles.header}>
-            <h2>Paths</h2>
-            <SqlPreviewButton sql={data?.meta?.sql} />
-          </div>
-          <AnalyticsFilterBar onRefresh={refetch} isLoading={loading}>
-            {controls}
-          </AnalyticsFilterBar>
-        </>
+      {!embedded && (
+        <div className={styles.header}>
+          <h2>Paths</h2>
+          <AnalyticsFilterBar onRefresh={refetch} isLoading={loading} />
+        </div>
       )}
+      <div style={{ marginBottom: 16 }}>{controls}</div>
 
       {loading && <PanelSkeleton height={260} />}
       {!loading && error && <AnalyticsEmptyState analyticsCap={analyticsCap} message={error} />}

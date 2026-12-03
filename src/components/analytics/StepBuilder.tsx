@@ -1,5 +1,5 @@
 import React from 'react';
-import { Button, IconButton, useStyles2 } from '@grafana/ui';
+import { Button, IconButton, Stack, useStyles2 } from '@grafana/ui';
 import { GrafanaTheme2 } from '@grafana/data';
 import { css } from '@emotion/css';
 import { FunnelStep } from '../../api/productAnalytics';
@@ -16,8 +16,7 @@ export function StepBuilder({ steps, onChange, maxSteps = 6, minSteps = 2 }: Ste
   const styles = useStyles2(getStyles);
 
   const updateStep = (idx: number, event: string) => {
-    const next = steps.map((s, i) => (i === idx ? { ...s, event } : s));
-    onChange(next);
+    onChange(steps.map((s, i) => (i === idx ? { ...s, event } : s)));
   };
 
   const removeStep = (idx: number) => {
@@ -35,41 +34,35 @@ export function StepBuilder({ steps, onChange, maxSteps = 6, minSteps = 2 }: Ste
   };
 
   return (
-    <div className={styles.container}>
+    <Stack direction="row" gap={1} alignItems="center" wrap="wrap">
       {steps.map((step, idx) => (
-        <div key={idx} className={styles.row}>
-          <span className={styles.stepNum}>Step {idx + 1}</span>
-          <EventPicker value={step.event} onChange={(ev) => updateStep(idx, ev)} width={26} />
+        <div key={idx} className={styles.stepChip}>
+          <span className={styles.stepNum}>{idx + 1}.</span>
+          <EventPicker value={step.event} onChange={(ev) => updateStep(idx, ev)} width={22} />
           {steps.length > minSteps && (
-            <IconButton name="trash-alt" tooltip="Remove step" onClick={() => removeStep(idx)} />
+            <IconButton name="times" size="sm" tooltip="Remove step" onClick={() => removeStep(idx)} />
           )}
         </div>
       ))}
       {steps.length < maxSteps && (
-        <div>
-          <Button variant="secondary" size="sm" icon="plus" onClick={addStep}>
-            Add step
-          </Button>
-        </div>
+        <Button variant="secondary" size="sm" icon="plus" onClick={addStep}>
+          Add step
+        </Button>
       )}
-    </div>
+    </Stack>
   );
 }
 
 const getStyles = (theme: GrafanaTheme2) => ({
-  container: css`
-    display: flex;
-    flex-direction: column;
-    gap: ${theme.spacing(1)};
-  `,
-  row: css`
-    display: flex;
+  stepChip: css`
+    display: inline-flex;
     align-items: center;
-    gap: ${theme.spacing(1)};
+    gap: ${theme.spacing(0.75)};
   `,
   stepNum: css`
-    min-width: 52px;
+    font-size: ${theme.typography.bodySmall.fontSize};
     font-weight: ${theme.typography.fontWeightMedium};
+    font-variant-numeric: tabular-nums;
     color: ${theme.colors.text.secondary};
   `,
 });

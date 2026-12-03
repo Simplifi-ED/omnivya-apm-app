@@ -1,6 +1,6 @@
 import React, { useMemo, useState } from 'react';
 import { PluginPage } from '@grafana/runtime';
-import { Button, Combobox, InlineField, Stack, Switch, useStyles2 } from '@grafana/ui';
+import { Checkbox, Combobox, InlineField, Stack, useStyles2 } from '@grafana/ui';
 import { FieldType, GrafanaTheme2, LoadingState, PageLayoutType, toDataFrame } from '@grafana/data';
 import { EmbeddedScene, PanelBuilders, SceneDataNode, SceneFlexItem, SceneFlexLayout } from '@grafana/scenes';
 import { css } from '@emotion/css';
@@ -105,12 +105,12 @@ function TrendsPage({ embedded = false }: { embedded?: boolean }) {
   }, [data, event, math]);
 
   const controls = (
-    <Stack direction="row" gap={1} alignItems="center" wrap="wrap" justifyContent="space-between">
-      <Stack direction="row" gap={1} alignItems="center" wrap="wrap">
-        <InlineField label="Event" transparent>
+    <Stack direction="row" gap={1.5} alignItems="center" wrap="wrap" justifyContent="space-between">
+      <Stack direction="row" gap={1.5} alignItems="center" wrap="wrap">
+        <InlineField label="Event" transparent noMargin>
           <EventPicker value={event} onChange={setEvent} />
         </InlineField>
-        <InlineField label="Math" transparent>
+        <InlineField label="Math" transparent noMargin>
           <Combobox
             options={[...MATH_OPTIONS]}
             value={math}
@@ -118,7 +118,7 @@ function TrendsPage({ embedded = false }: { embedded?: boolean }) {
             width={18}
           />
         </InlineField>
-        <InlineField label="Interval" transparent>
+        <InlineField label="Interval" transparent noMargin>
           <Combobox
             options={[...INTERVAL_OPTIONS]}
             value={interval}
@@ -126,20 +126,17 @@ function TrendsPage({ embedded = false }: { embedded?: boolean }) {
             width={14}
           />
         </InlineField>
-        <InlineField label="Breakdown" transparent>
+        <InlineField label="Breakdown" transparent noMargin>
           <PropPicker eventName={event} value={breakdown} onChange={setBreakdown} />
         </InlineField>
-        <Switch
+        <Checkbox
           label="Compare previous"
           value={comparePrevious}
           onChange={(e) => setComparePrevious(e.currentTarget.checked)}
         />
-        <Button size="sm" variant="secondary" onClick={refetch}>
-          Run
-        </Button>
       </Stack>
       <Stack direction="row" gap={1.5} alignItems="center">
-        <Switch label="Table view" value={tableView} onChange={(e) => setTableView(e.currentTarget.checked)} />
+        <Checkbox label="Table view" value={tableView} onChange={(e) => setTableView(e.currentTarget.checked)} />
         <SqlPreviewButton sql={data?.meta?.sql} />
       </Stack>
     </Stack>
@@ -153,14 +150,9 @@ function TrendsPage({ embedded = false }: { embedded?: boolean }) {
         <>
           <div className={styles.header}>
             <h2>Trends</h2>
-            <div className={styles.actions}>
-              <Switch label="Table view" value={tableView} onChange={(e) => setTableView(e.currentTarget.checked)} />
-              <SqlPreviewButton sql={data?.meta?.sql} />
-            </div>
+            <AnalyticsFilterBar onRefresh={refetch} isLoading={loading} />
           </div>
-          <AnalyticsFilterBar onRefresh={refetch} isLoading={loading}>
-            {controls}
-          </AnalyticsFilterBar>
+          <div className={styles.controlsBox}>{controls}</div>
         </>
       )}
 

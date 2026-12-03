@@ -1,7 +1,5 @@
 import React, { useMemo } from 'react';
-import { Combobox, RadioButtonGroup, useStyles2 } from '@grafana/ui';
-import { GrafanaTheme2 } from '@grafana/data';
-import { css } from '@emotion/css';
+import { Combobox, RadioButtonGroup, Stack } from '@grafana/ui';
 import { useSearchParams } from 'react-router-dom';
 import { AnalyticsPlatform } from '../../api/productAnalytics';
 import { HeaderTimeControls } from '../HeaderTimeControls';
@@ -33,7 +31,6 @@ export function useAnalyticsGlobalFilters(): {
 }
 
 export function AnalyticsFilterBar({ onRefresh, isLoading, children }: AnalyticsFilterBarProps) {
-  const styles = useStyles2(getStyles);
   const { caps } = useCapabilities();
   const setUrlParams = useUrlParams();
   const { environment, platform } = useAnalyticsGlobalFilters();
@@ -44,48 +41,25 @@ export function AnalyticsFilterBar({ onRefresh, isLoading, children }: Analytics
   );
 
   return (
-    <div className={styles.bar}>
-      <div className={styles.group}>
-        <HeaderTimeControls onRefresh={onRefresh} isLoading={isLoading} />
-        {envOptions.length > 0 && (
-          <Combobox
-            options={envOptions}
-            value={environment || null}
-            onChange={(v) => setUrlParams({ environment: v?.value || null }, { replace: true })}
-            placeholder="All environments"
-            width={22}
-            isClearable
-          />
-        )}
-        <RadioButtonGroup
-          size="sm"
-          options={PLATFORM_OPTIONS}
-          value={platform}
-          onChange={(v) => setUrlParams({ platform: v || null }, { replace: true })}
+    <Stack direction="row" gap={1} alignItems="center" wrap="wrap">
+      {envOptions.length > 0 && (
+        <Combobox
+          options={envOptions}
+          value={environment || null}
+          onChange={(v) => setUrlParams({ environment: v?.value || null }, { replace: true })}
+          placeholder="All environments"
+          width={20}
+          isClearable
         />
-      </div>
-      {children && <div className={styles.group}>{children}</div>}
-    </div>
+      )}
+      <RadioButtonGroup
+        size="sm"
+        options={PLATFORM_OPTIONS}
+        value={platform}
+        onChange={(v) => setUrlParams({ platform: v || null }, { replace: true })}
+      />
+      <HeaderTimeControls onRefresh={onRefresh} isLoading={isLoading} />
+      {children}
+    </Stack>
   );
 }
-
-const getStyles = (theme: GrafanaTheme2) => ({
-  bar: css`
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    justify-content: space-between;
-    gap: ${theme.spacing(1.5)};
-    padding: ${theme.spacing(1.5)};
-    margin-bottom: ${theme.spacing(2)};
-    background: ${theme.colors.background.secondary};
-    border: 1px solid ${theme.colors.border.weak};
-    border-radius: ${theme.shape.radius.default};
-  `,
-  group: css`
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: ${theme.spacing(1)};
-  `,
-});

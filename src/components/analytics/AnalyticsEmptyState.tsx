@@ -9,15 +9,16 @@ export interface AnalyticsEmptyStateProps {
 
 export function AnalyticsEmptyState({ analyticsCap, message }: AnalyticsEmptyStateProps) {
   if (analyticsCap && !analyticsCap.available) {
+    const targetTable = analyticsCap.table || 'default.events';
     return (
-      <Alert severity="info" title="Product analytics events table not detected">
+      <Alert severity="info" title="Events table not found">
         <div>
-          Table <code>{analyticsCap.table || 'default.events'}</code> was not found in ClickHouse (
-          {analyticsCap.error || 'configure the OTel events pipeline or update the table name in plugin settings'}).
+          No table at <code>{targetTable}</code> in ClickHouse. Configure the table name in plugin settings or start
+          sending OTel events.
         </div>
         <div style={{ marginTop: 8 }}>
           <LinkButton href="/plugins/omnivya-apm-app" variant="secondary" size="sm">
-            Open Plugin Configuration
+            Plugin configuration
           </LinkButton>
         </div>
       </Alert>
@@ -26,7 +27,7 @@ export function AnalyticsEmptyState({ analyticsCap, message }: AnalyticsEmptySta
 
   return (
     <Alert severity="info" title="No events in range">
-      {message || 'No events in range. Check collector pipeline.'}
+      {message || 'No events found for the selected time range and filters.'}
     </Alert>
   );
 }

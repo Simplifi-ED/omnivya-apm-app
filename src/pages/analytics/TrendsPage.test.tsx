@@ -32,6 +32,6 @@ describe('TrendsPage', () => {
       </MemoryRouter>
     );
     expect(screen.getByText('Trends')).toBeInTheDocument();
-    expect(screen.getByText('No events in range. Check collector pipeline.')).toBeInTheDocument();
+    expect(screen.getByText('No events in range')).toBeInTheDocument();
   });
 });
