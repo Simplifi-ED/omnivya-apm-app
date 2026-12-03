@@ -2,10 +2,20 @@ package plugin
 
 import (
 	"bytes"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"testing"
 )
+
+func TestIsUnknownTableError(t *testing.T) {
+	if !isUnknownTableError(errors.New("code: 60, message: Unknown table expression identifier 'default.events' (UNKNOWN_TABLE)")) {
+		t.Fatal("expected isUnknownTableError to match ClickHouse UNKNOWN_TABLE")
+	}
+	if isUnknownTableError(errors.New("connection refused")) {
+		t.Fatal("did not expect connection refused to match UNKNOWN_TABLE")
+	}
+}
 
 func TestAnalyticsTrends_RejectsUnknownEventWith422(t *testing.T) {
 	app := &App{respCache: newResponseCache()}

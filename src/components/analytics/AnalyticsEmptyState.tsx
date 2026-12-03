@@ -12,7 +12,8 @@ export function AnalyticsEmptyState({ analyticsCap, message }: AnalyticsEmptySta
     return (
       <Alert severity="info" title="Product analytics events table not detected">
         <div>
-          {analyticsCap.error || 'Configure a ClickHouse datasource and events table to enable product analytics.'}
+          Table <code>{analyticsCap.table || 'default.events'}</code> was not found in ClickHouse (
+          {analyticsCap.error || 'configure the OTel events pipeline or update the table name in plugin settings'}).
         </div>
         <div style={{ marginTop: 8 }}>
           <LinkButton href="/plugins/omnivya-apm-app" variant="secondary" size="sm">

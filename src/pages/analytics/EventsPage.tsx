@@ -16,15 +16,18 @@ import { useTimeRange } from '../../utils/timeRange';
 
 function EventsPage() {
   const styles = useStyles2(getStyles);
-  const { caps } = useCapabilities();
+  const { caps, loading: capsLoading } = useCapabilities();
   const analyticsCap = getAnalytics(caps);
   const { fromMs, toMs } = useTimeRange();
   const { environment, platform } = useAnalyticsGlobalFilters();
   const [selectedEvent, setSelectedEvent] = useState<string | null>(null);
 
+  const canQuery = !capsLoading && analyticsCap?.available !== false;
+
   const { data, loading, error, refetch } = useFetch(
     () => listAnalyticsEvents(environment || undefined, platform || undefined),
-    [environment, platform]
+    [environment, platform],
+    { skip: !canQuery }
   );
 
   const { data: sampleData, loading: sampleLoading } = useFetch(

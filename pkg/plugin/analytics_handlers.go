@@ -26,9 +26,11 @@ type AnalyticsMeta struct {
 
 // AnalyticsResponse is the uniform tabular response shape for all /analytics/* endpoints.
 type AnalyticsResponse struct {
-	Columns []string      `json:"columns"`
-	Rows    [][]any       `json:"rows"`
-	Meta    AnalyticsMeta `json:"meta"`
+	Columns     []string      `json:"columns"`
+	Rows        [][]any       `json:"rows"`
+	Meta        AnalyticsMeta `json:"meta"`
+	Unavailable bool          `json:"unavailable,omitempty"`
+	Error       string        `json:"error,omitempty"`
 }
 
 func (a *App) analyticsTableCfg() chquery.AnalyticsTableCfg {
@@ -69,6 +71,16 @@ func (a *App) executeAnalyticsSQL(w http.ResponseWriter, req *http.Request, hand
 			Limit: limit,
 		})
 		if qErr != nil {
+			if isUnknownTableError(qErr) {
+				db, tbl, _, _, _ := a.settings.AnalyticsSettings()
+				return AnalyticsResponse{
+					Columns:     []string{},
+					Rows:        [][]any{},
+					Meta:        AnalyticsMeta{QueryMs: time.Since(start).Milliseconds()},
+					Unavailable: true,
+					Error:       fmt.Sprintf("events table %s.%s not found in ClickHouse", db, tbl),
+				}, nil
+			}
 			return nil, qErr
 		}
 		cols := res.Columns
@@ -101,6 +113,14 @@ func (a *App) executeAnalyticsSQL(w http.ResponseWriter, req *http.Request, hand
 	w.Header().Set("Content-Type", "application/json")
 	w.Header().Set("X-Cache", "MISS")
 	_, _ = w.Write(payload)
+}
+
+func isUnknownTableError(err error) bool {
+	if err == nil {
+		return false
+	}
+	msg := err.Error()
+	return strings.Contains(msg, "UNKNOWN_TABLE") || strings.Contains(msg, "code: 60")
 }
 
 func writeAnalyticsError(w http.ResponseWriter, status int, msg string) {

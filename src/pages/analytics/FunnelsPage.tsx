@@ -27,7 +27,7 @@ const WINDOW_OPTIONS = [
 function FunnelsPage() {
   const styles = useStyles2(getStyles);
   const navigate = useNavigate();
-  const { caps } = useCapabilities();
+  const { caps, loading: capsLoading } = useCapabilities();
   const analyticsCap = getAnalytics(caps);
   const { fromMs, toMs } = useTimeRange();
   const { environment, platform } = useAnalyticsGlobalFilters();
@@ -40,6 +40,8 @@ function FunnelsPage() {
   const [windowSeconds, setWindowSeconds] = useState(1209600);
   const [firstOccurrenceOnly, setFirstOccurrenceOnly] = useState(true);
 
+  const canQuery = !capsLoading && analyticsCap?.available !== false && steps.length >= 2;
+
   const { data, loading, error, refetch } = useFetch(
     () =>
       queryFunnel(fromMs, toMs, {
@@ -50,7 +52,7 @@ function FunnelsPage() {
         platform: platform || undefined,
       }),
     [fromMs, toMs, steps, windowSeconds, firstOccurrenceOnly, environment, platform],
-    { skip: steps.length < 2 }
+    { skip: !canQuery }
   );
 
   const stepStats = useMemo(() => {

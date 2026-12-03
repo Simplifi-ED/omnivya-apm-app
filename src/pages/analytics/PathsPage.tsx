@@ -18,7 +18,7 @@ const DEPTH_OPTIONS = [3, 4, 5, 6].map((d) => ({ label: `${d} steps`, value: d }
 
 function PathsPage() {
   const styles = useStyles2(getStyles);
-  const { caps } = useCapabilities();
+  const { caps, loading: capsLoading } = useCapabilities();
   const analyticsCap = getAnalytics(caps);
   const { fromMs, toMs } = useTimeRange();
   const { environment, platform } = useAnalyticsGlobalFilters();
@@ -26,6 +26,8 @@ function PathsPage() {
   const [startEvent, setStartEvent] = useState('');
   const [depth, setDepth] = useState(4);
   const [minUsers, setMinUsers] = useState(10);
+
+  const canQuery = !capsLoading && analyticsCap?.available !== false;
 
   const { data, loading, error, refetch } = useFetch(
     () =>
@@ -36,7 +38,8 @@ function PathsPage() {
         environment: environment || undefined,
         platform: platform || undefined,
       }),
-    [fromMs, toMs, startEvent, depth, minUsers, environment, platform]
+    [fromMs, toMs, startEvent, depth, minUsers, environment, platform],
+    { skip: !canQuery }
   );
 
   return (

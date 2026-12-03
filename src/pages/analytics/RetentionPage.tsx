@@ -22,7 +22,7 @@ const COHORT_SIZES = [4, 6, 8, 12].map((n) => ({ label: `${n} periods`, value: n
 
 function RetentionPage() {
   const styles = useStyles2(getStyles);
-  const { caps } = useCapabilities();
+  const { caps, loading: capsLoading } = useCapabilities();
   const analyticsCap = getAnalytics(caps);
   const { fromMs, toMs } = useTimeRange();
   const { environment, platform } = useAnalyticsGlobalFilters();
@@ -31,6 +31,8 @@ function RetentionPage() {
   const [returnEvent, setReturnEvent] = useState('page_viewed');
   const [period, setPeriod] = useState<'day' | 'week'>('week');
   const [cohortSize, setCohortSize] = useState(6);
+
+  const canQuery = !capsLoading && analyticsCap?.available !== false && Boolean(startEvent) && Boolean(returnEvent);
 
   const { data, loading, error, refetch } = useFetch(
     () =>
@@ -43,7 +45,7 @@ function RetentionPage() {
         platform: platform || undefined,
       }),
     [fromMs, toMs, startEvent, returnEvent, period, cohortSize, environment, platform],
-    { skip: !startEvent || !returnEvent }
+    { skip: !canQuery }
   );
 
   return (

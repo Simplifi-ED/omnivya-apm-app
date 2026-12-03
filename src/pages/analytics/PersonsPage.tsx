@@ -20,7 +20,7 @@ function PersonsPage() {
   const styles = useStyles2(getStyles);
   const [searchParams] = useSearchParams();
   const setUrlParams = useUrlParams();
-  const { caps } = useCapabilities();
+  const { caps, loading: capsLoading } = useCapabilities();
   const analyticsCap = getAnalytics(caps);
   const { fromMs, toMs } = useTimeRange();
 
@@ -28,9 +28,12 @@ function PersonsPage() {
   const [queryInput, setQueryInput] = useState(initialQ);
   const [selectedId, setSelectedId] = useState<string | null>(null);
 
+  const canQuery = !capsLoading && analyticsCap?.available !== false;
+
   const { data, loading, error, refetch } = useFetch(
     () => searchPersons(initialQ, fromMs, toMs),
-    [initialQ, fromMs, toMs]
+    [initialQ, fromMs, toMs],
+    { skip: !canQuery }
   );
 
   const { data: detailData, loading: detailLoading } = useFetch(

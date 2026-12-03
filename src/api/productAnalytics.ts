@@ -22,6 +22,8 @@ export interface AnalyticsTabularResponse {
   columns: string[];
   rows: unknown[][];
   meta: AnalyticsResponseMeta;
+  unavailable?: boolean;
+  error?: string;
 }
 
 export interface TrendSeriesSpec {

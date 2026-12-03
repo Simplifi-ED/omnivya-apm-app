@@ -31,7 +31,7 @@ const MATH_OPTIONS = [
 
 function TrendsPage() {
   const styles = useStyles2(getStyles);
-  const { caps } = useCapabilities();
+  const { caps, loading: capsLoading } = useCapabilities();
   const analyticsCap = getAnalytics(caps);
   const { fromMs, toMs } = useTimeRange();
   const { environment, platform } = useAnalyticsGlobalFilters();
@@ -42,6 +42,8 @@ function TrendsPage() {
   const [breakdown, setBreakdown] = useState('');
   const [comparePrevious, setComparePrevious] = useState(false);
   const [tableView, setTableView] = useState(false);
+
+  const canQuery = !capsLoading && analyticsCap?.available !== false && Boolean(event);
 
   const { data, loading, error, refetch } = useFetch(
     () =>
@@ -54,7 +56,7 @@ function TrendsPage() {
         comparePrevious,
       }),
     [fromMs, toMs, event, math, interval, breakdown, environment, platform, comparePrevious],
-    { skip: !event }
+    { skip: !canQuery }
   );
 
   const scene = useMemo(() => {
