@@ -1,12 +1,14 @@
 import React, { useMemo, useState } from 'react';
 import { PluginPage } from '@grafana/runtime';
-import { Checkbox, Combobox, InlineField, Stack, useStyles2 } from '@grafana/ui';
+import { Checkbox, Combobox, Field, Stack, useStyles2 } from '@grafana/ui';
 import { GrafanaTheme2, PageLayoutType } from '@grafana/data';
 import { css } from '@emotion/css';
 import { useNavigate } from 'react-router-dom';
 import { FunnelStep, queryFunnel } from '../../api/productAnalytics';
 import { AnalyticsFilterBar, useAnalyticsGlobalFilters } from '../../components/analytics/AnalyticsFilterBar';
 import { AnalyticsEmptyState } from '../../components/analytics/AnalyticsEmptyState';
+import { AnalyticsPanelCard, AnalyticsWorkbench } from '../../components/analytics/AnalyticsWorkbench';
+import { PropPicker } from '../../components/analytics/PropPicker';
 import { SqlPreviewButton } from '../../components/analytics/SqlPreviewButton';
 import { StepBuilder } from '../../components/analytics/StepBuilder';
 import { PanelSkeleton } from '../../components/Skeleton';
@@ -30,7 +32,7 @@ function FunnelsPage({ embedded = false }: { embedded?: boolean }) {
   const { caps, loading: capsLoading } = useCapabilities();
   const analyticsCap = getAnalytics(caps);
   const { fromMs, toMs } = useTimeRange();
-  const { environment, platform } = useAnalyticsGlobalFilters();
+  const { environment, platform, filters } = useAnalyticsGlobalFilters();
 
   const [steps, setSteps] = useState<FunnelStep[]>([
     { event: 'user_signed_up' },
@@ -38,6 +40,7 @@ function FunnelsPage({ embedded = false }: { embedded?: boolean }) {
     { event: 'payment_completed' },
   ]);
   const [windowSeconds, setWindowSeconds] = useState(1209600);
+  const [breakdown, setBreakdown] = useState('');
   const [firstOccurrenceOnly, setFirstOccurrenceOnly] = useState(true);
 
   const canQuery = !capsLoading && analyticsCap?.available !== false && steps.length >= 2;
@@ -47,18 +50,21 @@ function FunnelsPage({ embedded = false }: { embedded?: boolean }) {
       queryFunnel(fromMs, toMs, {
         steps,
         windowSeconds,
+        breakdown: breakdown || undefined,
         firstOccurrenceOnly,
         environment: environment || undefined,
         platform: platform || undefined,
+        filters: filters.length > 0 ? filters : undefined,
       }),
-    [fromMs, toMs, steps, windowSeconds, firstOccurrenceOnly, environment, platform],
+    [fromMs, toMs, steps, windowSeconds, breakdown, firstOccurrenceOnly, environment, platform, filters],
     { skip: !canQuery }
   );
 
   const stepStats = useMemo(() => {
     const levelCounts = new Map<number, number>();
     for (const row of data?.rows ?? []) {
-      levelCounts.set(Number(row[0]), Number(row[1]));
+      const lvl = Number(row[0]);
+      levelCounts.set(lvl, (levelCounts.get(lvl) ?? 0) + Number(row[1]));
     }
     return steps.map((step, idx) => {
       const stepNum = idx + 1;
@@ -73,26 +79,88 @@ function FunnelsPage({ embedded = false }: { embedded?: boolean }) {
   }, [data, steps]);
 
   const firstCount = stepStats[0]?.reached ?? 0;
+  const lastCount = stepStats[stepStats.length - 1]?.reached ?? 0;
+  const overallPct = firstCount > 0 ? Math.round((lastCount / firstCount) * 1000) / 10 : 0;
 
-  const controls = (
-    <Stack direction="row" gap={1.5} alignItems="center" wrap="wrap" justifyContent="space-between">
-      <Stack direction="row" gap={1.5} alignItems="center" wrap="wrap">
-        <InlineField label="Window" transparent noMargin>
-          <Combobox
-            options={WINDOW_OPTIONS}
-            value={windowSeconds}
-            onChange={(v) => setWindowSeconds(Number(v?.value ?? 1209600))}
-            width={16}
-          />
-        </InlineField>
-        <Checkbox
-          label="First occurrence only"
-          value={firstOccurrenceOnly}
-          onChange={(e) => setFirstOccurrenceOnly(e.currentTarget.checked)}
+  const builder = (
+    <Stack direction="column" gap={1.5}>
+      <StepBuilder steps={steps} onChange={setSteps} layout="vertical" />
+
+      <Field label="Conversion window" className={styles.compactField}>
+        <Combobox
+          options={WINDOW_OPTIONS}
+          value={windowSeconds}
+          onChange={(v) => setWindowSeconds(Number(v?.value ?? 1209600))}
+          width={28}
         />
-      </Stack>
-      <SqlPreviewButton sql={data?.meta?.sql} />
+      </Field>
+
+      <Field label="Break down by" className={styles.compactField}>
+        <PropPicker eventName={steps[0]?.event} value={breakdown} onChange={setBreakdown} width={28} />
+      </Field>
+
+      <Checkbox
+        label="First occurrence only"
+        value={firstOccurrenceOnly}
+        onChange={(e) => setFirstOccurrenceOnly(e.currentTarget.checked)}
+      />
     </Stack>
+  );
+
+  const vizContent = (
+    <>
+      {loading && <PanelSkeleton height={240} />}
+      {!loading && error && <AnalyticsEmptyState analyticsCap={analyticsCap} message={error} />}
+      {!loading && !error && (!data || data.rows.length === 0) && <AnalyticsEmptyState analyticsCap={analyticsCap} />}
+
+      {!loading && !error && data && data.rows.length > 0 && (
+        <AnalyticsPanelCard title={`Conversion (${overallPct}%)`} actions={<SqlPreviewButton sql={data?.meta?.sql} />}>
+          <div className={styles.bars}>
+            {stepStats.map((st, idx) => {
+              const pctFirst = firstCount > 0 ? Math.round((st.reached / firstCount) * 1000) / 10 : 0;
+              const prev = idx > 0 ? stepStats[idx - 1].reached : st.reached;
+              const pctPrev = prev > 0 ? Math.round((st.reached / prev) * 1000) / 10 : 0;
+              const dropped = idx > 0 ? Math.max(0, prev - st.reached) : 0;
+              return (
+                <div key={st.stepNum} className={styles.barGroup}>
+                  <div className={styles.barLabel}>
+                    <span>
+                      {st.stepNum}. {st.event}
+                    </span>
+                    <span className={styles.barMeta}>
+                      {st.reached.toLocaleString()} users ({pctFirst}%)
+                    </span>
+                  </div>
+                  <div className={styles.track}>
+                    <button
+                      type="button"
+                      className={styles.fill}
+                      style={{ width: `${Math.max(pctFirst, 2)}%` }}
+                      onClick={() =>
+                        navigate(`${PLUGIN_BASE_URL}/${ROUTES.Analytics}?tab=persons&dropped_step=${st.stepNum}`)
+                      }
+                    >
+                      {pctPrev}%
+                    </button>
+                    {dropped > 0 && (
+                      <button
+                        type="button"
+                        className={styles.dropArea}
+                        onClick={() =>
+                          navigate(`${PLUGIN_BASE_URL}/${ROUTES.Analytics}?tab=persons&dropped_step=${st.stepNum}`)
+                        }
+                      >
+                        -{dropped.toLocaleString()} dropped
+                      </button>
+                    )}
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        </AnalyticsPanelCard>
+      )}
+    </>
   );
 
   const body = (
@@ -103,47 +171,9 @@ function FunnelsPage({ embedded = false }: { embedded?: boolean }) {
           <AnalyticsFilterBar onRefresh={refetch} isLoading={loading} />
         </div>
       )}
-      <div className={styles.controlsBox}>{controls}</div>
-
-      <div className={styles.builderBox}>
-        <StepBuilder steps={steps} onChange={setSteps} />
-      </div>
-
-      {loading && <PanelSkeleton height={240} />}
-      {!loading && error && <AnalyticsEmptyState analyticsCap={analyticsCap} message={error} />}
-      {!loading && !error && (!data || data.rows.length === 0) && <AnalyticsEmptyState analyticsCap={analyticsCap} />}
-
-      {!loading && !error && data && data.rows.length > 0 && (
-        <div className={styles.bars}>
-          {stepStats.map((st, idx) => {
-            const pctFirst = firstCount > 0 ? Math.round((st.reached / firstCount) * 1000) / 10 : 0;
-            const prev = idx > 0 ? stepStats[idx - 1].reached : st.reached;
-            const pctPrev = prev > 0 ? Math.round((st.reached / prev) * 1000) / 10 : 0;
-            return (
-              <button
-                key={st.stepNum}
-                type="button"
-                className={styles.barRow}
-                onClick={() =>
-                  navigate(`${PLUGIN_BASE_URL}/${ROUTES.Analytics}?tab=persons&dropped_step=${st.stepNum}`)
-                }
-              >
-                <div className={styles.barLabel}>
-                  <span>
-                    {st.stepNum}. {st.event}
-                  </span>
-                  <span>
-                    {st.reached} users ({pctFirst}% of step 1, {pctPrev}% of prev)
-                  </span>
-                </div>
-                <div className={styles.track}>
-                  <div className={styles.fill} style={{ width: `${Math.max(pctFirst, 2)}%` }} />
-                </div>
-              </button>
-            );
-          })}
-        </div>
-      )}
+      <AnalyticsWorkbench builderTitle="Funnel steps" builder={builder}>
+        {vizContent}
+      </AnalyticsWorkbench>
     </>
   );
 
@@ -161,43 +191,73 @@ const getStyles = (theme: GrafanaTheme2) => ({
     justify-content: space-between;
     margin-bottom: ${theme.spacing(2)};
   `,
-  controlsBox: css`
-    margin-bottom: ${theme.spacing(1.5)};
-  `,
-  builderBox: css`
-    margin-bottom: ${theme.spacing(2)};
+  compactField: css`
+    margin-bottom: 0;
   `,
   bars: css`
     display: flex;
     flex-direction: column;
     gap: ${theme.spacing(1.5)};
   `,
-  barRow: css`
-    text-align: left;
-    background: ${theme.colors.background.secondary};
-    border: 1px solid ${theme.colors.border.weak};
-    border-radius: ${theme.shape.radius.default};
-    padding: ${theme.spacing(1.5)};
-    cursor: pointer;
-    &:hover {
-      border-color: ${theme.colors.primary.border};
-    }
+  barGroup: css`
+    display: flex;
+    flex-direction: column;
+    gap: ${theme.spacing(0.5)};
   `,
   barLabel: css`
     display: flex;
     justify-content: space-between;
-    margin-bottom: ${theme.spacing(1)};
+    align-items: center;
+    font-size: ${theme.typography.bodySmall.fontSize};
     font-weight: ${theme.typography.fontWeightMedium};
   `,
+  barMeta: css`
+    color: ${theme.colors.text.secondary};
+    font-variant-numeric: tabular-nums;
+  `,
   track: css`
-    height: 16px;
-    background: ${theme.colors.background.canvas};
+    display: flex;
+    height: 28px;
+    background: ${theme.colors.background.secondary};
+    border: 1px solid ${theme.colors.border.weak};
     border-radius: ${theme.shape.radius.default};
     overflow: hidden;
   `,
   fill: css`
     height: 100%;
+    border: none;
     background: ${theme.colors.primary.main};
+    color: ${theme.colors.primary.contrastText};
+    font-size: ${theme.typography.bodySmall.fontSize};
+    font-weight: ${theme.typography.fontWeightMedium};
+    font-variant-numeric: tabular-nums;
+    text-align: left;
+    padding: 0 ${theme.spacing(1)};
+    cursor: pointer;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    &:hover {
+      opacity: 0.9;
+    }
+  `,
+  dropArea: css`
+    flex: 1;
+    height: 100%;
+    border: none;
+    background: transparent;
+    color: ${theme.colors.text.secondary};
+    font-size: ${theme.typography.bodySmall.fontSize};
+    font-variant-numeric: tabular-nums;
+    text-align: right;
+    padding: 0 ${theme.spacing(1)};
+    cursor: pointer;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    &:hover {
+      background: ${theme.colors.action.hover};
+    }
   `,
 });
 

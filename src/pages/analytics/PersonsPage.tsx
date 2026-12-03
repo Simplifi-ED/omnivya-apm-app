@@ -1,12 +1,13 @@
-import React, { useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import { PluginPage } from '@grafana/runtime';
-import { Button, Drawer, Input, LinkButton, Stack, useStyles2 } from '@grafana/ui';
+import { Button, Drawer, IconButton, Input, LinkButton, Stack, Text, useStyles2 } from '@grafana/ui';
 import { GrafanaTheme2, PageLayoutType } from '@grafana/data';
 import { css } from '@emotion/css';
 import { useSearchParams } from 'react-router-dom';
 import { getPersonDetail, searchPersons } from '../../api/productAnalytics';
 import { AnalyticsFilterBar } from '../../components/analytics/AnalyticsFilterBar';
 import { AnalyticsEmptyState } from '../../components/analytics/AnalyticsEmptyState';
+import { AnalyticsPanelCard } from '../../components/analytics/AnalyticsWorkbench';
 import { SqlPreviewButton } from '../../components/analytics/SqlPreviewButton';
 import { PanelSkeleton } from '../../components/Skeleton';
 import { AnalyticsTable } from '../../components/analytics/AnalyticsTable';
@@ -25,6 +26,7 @@ function PersonsPage({ embedded = false }: { embedded?: boolean }) {
   const { fromMs, toMs } = useTimeRange();
 
   const initialQ = searchParams.get('q') ?? '';
+  const droppedStep = searchParams.get('dropped_step');
   const [queryInput, setQueryInput] = useState(initialQ);
   const [selectedId, setSelectedId] = useState<string | null>(null);
 
@@ -42,6 +44,13 @@ function PersonsPage({ embedded = false }: { embedded?: boolean }) {
     { skip: !selectedId }
   );
 
+  const selectedRow = useMemo(() => {
+    if (!selectedId || !data) {
+      return null;
+    }
+    return data.rows.find((r) => String(r[0] ?? '') === selectedId) ?? null;
+  }, [data, selectedId]);
+
   const onSearch = (e: React.FormEvent) => {
     e.preventDefault();
     setUrlParams({ q: queryInput.trim() || null }, { replace: true });
@@ -51,18 +60,30 @@ function PersonsPage({ embedded = false }: { embedded?: boolean }) {
 
   const searchControls = (
     <Stack direction="row" gap={1} alignItems="center" justifyContent="space-between" wrap="wrap">
-      <form onSubmit={onSearch} className={styles.searchForm}>
-        <Input
-          width={32}
-          value={queryInput}
-          placeholder="Search distinct_id or anon_id..."
-          onChange={(e) => setQueryInput(e.currentTarget.value)}
-        />
-        <Button type="submit" size="sm" variant="secondary">
-          Search
-        </Button>
-      </form>
-      <SqlPreviewButton sql={data?.meta?.sql} />
+      <Stack direction="row" gap={1} alignItems="center" wrap="wrap">
+        <form onSubmit={onSearch} className={styles.searchForm}>
+          <Input
+            width={32}
+            value={queryInput}
+            placeholder="Search distinct_id or anon_id..."
+            onChange={(e) => setQueryInput(e.currentTarget.value)}
+          />
+          <Button type="submit" size="sm" variant="secondary">
+            Search
+          </Button>
+        </form>
+        {droppedStep && (
+          <span className={styles.contextPill}>
+            <span>Funnel step {droppedStep}</span>
+            <IconButton
+              name="times"
+              size="sm"
+              tooltip="Clear funnel step"
+              onClick={() => setUrlParams({ dropped_step: null }, { replace: true })}
+            />
+          </span>
+        )}
+      </Stack>
     </Stack>
   );
 
@@ -74,60 +95,94 @@ function PersonsPage({ embedded = false }: { embedded?: boolean }) {
           <AnalyticsFilterBar onRefresh={refetch} isLoading={loading} />
         </div>
       )}
-      <div style={{ marginBottom: 16 }}>{searchControls}</div>
+      <div className={styles.toolbar}>{searchControls}</div>
 
       {loading && <PanelSkeleton height={280} />}
       {!loading && error && <AnalyticsEmptyState analyticsCap={analyticsCap} message={error} />}
       {!loading && !error && (!data || data.rows.length === 0) && <AnalyticsEmptyState analyticsCap={analyticsCap} />}
 
       {!loading && !error && data && data.rows.length > 0 && (
-        <AnalyticsTable
-          rows={data.rows}
-          columns={[
-            {
-              id: 'distinct_id',
-              label: 'Person ID',
-              render: (row: unknown[]) => {
-                const pid = String(row[0] ?? '');
-                return (
-                  <button type="button" className={styles.linkBtn} onClick={() => setSelectedId(pid)}>
-                    {pid}
-                  </button>
-                );
-              },
-            },
-            { id: 'first_seen', label: 'First seen', render: (row: unknown[]) => String(row[1] ?? '') },
-            { id: 'last_seen', label: 'Last seen', render: (row: unknown[]) => String(row[2] ?? '') },
-            { id: 'events', label: 'Events', render: (row: unknown[]) => String(row[3] ?? 0) },
-            {
-              id: 'session',
-              label: 'Last session',
-              render: (row: unknown[]) => {
-                const sid = String(row[4] ?? '');
-                if (!sid) {
-                  return '';
-                }
-                if (defaultService) {
+        <AnalyticsPanelCard title="Persons" actions={<SqlPreviewButton sql={data?.meta?.sql} />}>
+          <AnalyticsTable
+            rows={data.rows}
+            columns={[
+              {
+                id: 'distinct_id',
+                label: 'Person ID',
+                render: (row: unknown[]) => {
+                  const pid = String(row[0] ?? '');
                   return (
-                    <LinkButton
-                      href={`${PLUGIN_BASE_URL}/services/_/${encodeURIComponent(defaultService)}?tab=frontend&sessionId=${encodeURIComponent(sid)}`}
-                      size="sm"
-                      variant="secondary"
-                    >
-                      Replay {sid.slice(0, 8)}
-                    </LinkButton>
+                    <button type="button" className={styles.linkBtn} onClick={() => setSelectedId(pid)}>
+                      {pid}
+                    </button>
                   );
-                }
-                return sid;
+                },
               },
-            },
-          ]}
-          keyField={(row: unknown[]) => String(row[0] ?? '')}
-        />
+              { id: 'first_seen', label: 'First seen', render: (row: unknown[]) => String(row[1] ?? '') },
+              { id: 'last_seen', label: 'Last seen', render: (row: unknown[]) => String(row[2] ?? '') },
+              {
+                id: 'events',
+                label: 'Events',
+                render: (row: unknown[]) => <span className={styles.num}>{Number(row[3] ?? 0).toLocaleString()}</span>,
+              },
+              {
+                id: 'session',
+                label: 'Last session',
+                render: (row: unknown[]) => {
+                  const sid = String(row[4] ?? '');
+                  if (!sid) {
+                    return '';
+                  }
+                  if (defaultService) {
+                    return (
+                      <LinkButton
+                        href={`${PLUGIN_BASE_URL}/services/_/${encodeURIComponent(defaultService)}?tab=frontend&sessionId=${encodeURIComponent(sid)}`}
+                        size="sm"
+                        variant="secondary"
+                      >
+                        Replay {sid.slice(0, 8)}
+                      </LinkButton>
+                    );
+                  }
+                  return sid;
+                },
+              },
+            ]}
+            keyField={(row: unknown[]) => String(row[0] ?? '')}
+          />
+        </AnalyticsPanelCard>
       )}
 
       {selectedId && (
         <Drawer title={`Person: ${selectedId}`} size="lg" onClose={() => setSelectedId(null)}>
+          {selectedRow && (
+            <div className={styles.metaGrid}>
+              <div>
+                <Text variant="bodySmall" color="secondary">
+                  Person ID
+                </Text>
+                <div className={styles.metaValue}>{selectedId}</div>
+              </div>
+              <div>
+                <Text variant="bodySmall" color="secondary">
+                  Events
+                </Text>
+                <div className={styles.metaValue}>{Number(selectedRow[3] ?? 0).toLocaleString()}</div>
+              </div>
+              <div>
+                <Text variant="bodySmall" color="secondary">
+                  First seen
+                </Text>
+                <div className={styles.metaValue}>{String(selectedRow[1] ?? '')}</div>
+              </div>
+              <div>
+                <Text variant="bodySmall" color="secondary">
+                  Last seen
+                </Text>
+                <div className={styles.metaValue}>{String(selectedRow[2] ?? '')}</div>
+              </div>
+            </div>
+          )}
           {detailLoading && <PanelSkeleton height={200} />}
           {detailData && detailData.rows.length > 0 && (
             <AnalyticsTable
@@ -159,10 +214,23 @@ const getStyles = (theme: GrafanaTheme2) => ({
     justify-content: space-between;
     margin-bottom: ${theme.spacing(2)};
   `,
+  toolbar: css`
+    margin-bottom: ${theme.spacing(2)};
+  `,
   searchForm: css`
     display: flex;
     align-items: center;
     gap: ${theme.spacing(1)};
+  `,
+  contextPill: css`
+    display: inline-flex;
+    align-items: center;
+    gap: ${theme.spacing(0.5)};
+    padding: ${theme.spacing(0.25, 0.75)};
+    background: ${theme.colors.background.secondary};
+    border: 1px solid ${theme.colors.border.weak};
+    border-radius: ${theme.shape.radius.default};
+    font-size: ${theme.typography.bodySmall.fontSize};
   `,
   linkBtn: css`
     background: none;
@@ -174,6 +242,25 @@ const getStyles = (theme: GrafanaTheme2) => ({
     &:hover {
       text-decoration: underline;
     }
+  `,
+  num: css`
+    font-variant-numeric: tabular-nums;
+  `,
+  metaGrid: css`
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: ${theme.spacing(1.5)};
+    padding: ${theme.spacing(1.5)};
+    margin-bottom: ${theme.spacing(2)};
+    background: ${theme.colors.background.secondary};
+    border: 1px solid ${theme.colors.border.weak};
+    border-radius: ${theme.shape.radius.default};
+  `,
+  metaValue: css`
+    font-weight: ${theme.typography.fontWeightMedium};
+    font-variant-numeric: tabular-nums;
+    overflow: hidden;
+    text-overflow: ellipsis;
   `,
 });
 
