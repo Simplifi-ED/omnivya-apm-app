@@ -52,6 +52,14 @@ describe('productAnalytics API client', () => {
       })
     );
 
+    await listAnalyticsEvents();
+    expect(mockFetch).toHaveBeenCalledWith(
+      expect.objectContaining({
+        method: 'GET',
+        url: '/api/plugins/omnivya-apm-app/resources/analytics/events',
+      })
+    );
+
     await searchPersons('user-123', 1000, 2000);
     expect(mockFetch).toHaveBeenCalledWith(
       expect.objectContaining({

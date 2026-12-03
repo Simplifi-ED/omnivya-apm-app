@@ -64,8 +64,8 @@ func TestFunnelSQL_StrictOrderAndWindowLimit(t *testing.T) {
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
-	if !strings.Contains(sql, "windowFunnel(1209600, 'strict_order', 'strict_once')") {
-		t.Fatalf("expected windowFunnel in %s", sql)
+	if !strings.Contains(sql, "windowFunnel(1209600, 'strict_order', 'strict_once')(toDateTime(ts),") {
+		t.Fatalf("expected windowFunnel with toDateTime(ts) in %s", sql)
 	}
 
 	_, err = FunnelSQL(testAnalyticsCfg(), FunnelRequest{
