@@ -18,6 +18,7 @@ export enum ROUTES {
   ServiceServiceMap = 'services/:namespace/:service/service-map',
   Dependencies = 'dependencies',
   DependencyDetail = 'dependencies/:name',
+  Analytics = 'analytics',
   AnalyticsTrends = 'analytics/trends',
   AnalyticsFunnels = 'analytics/funnels',
   AnalyticsRetention = 'analytics/retention',

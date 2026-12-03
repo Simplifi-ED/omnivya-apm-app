@@ -14,7 +14,7 @@ import { REGISTERED_EVENT_SET } from '../../utils/eventsRegistry';
 import { useFetch } from '../../utils/useFetch';
 import { useTimeRange } from '../../utils/timeRange';
 
-function EventsPage() {
+function EventsPage({ embedded = false }: { embedded?: boolean }) {
   const styles = useStyles2(getStyles);
   const { caps, loading: capsLoading } = useCapabilities();
   const analyticsCap = getAnalytics(caps);
@@ -42,14 +42,23 @@ function EventsPage() {
     { skip: !selectedEvent }
   );
 
-  return (
-    <PluginPage layout={PageLayoutType.Canvas}>
-      <div className={styles.header}>
-        <h2>Events Explorer</h2>
-        <SqlPreviewButton sql={data?.meta?.sql} />
-      </div>
+  const body = (
+    <>
+      {!embedded && (
+        <>
+          <div className={styles.header}>
+            <h2>Events Explorer</h2>
+            <SqlPreviewButton sql={data?.meta?.sql} />
+          </div>
+          <AnalyticsFilterBar onRefresh={refetch} isLoading={loading} />
+        </>
+      )}
 
-      <AnalyticsFilterBar onRefresh={refetch} isLoading={loading} />
+      {embedded && data?.meta?.sql && (
+        <div style={{ display: 'flex', justifyContent: 'flex-end', marginBottom: 12 }}>
+          <SqlPreviewButton sql={data?.meta?.sql} />
+        </div>
+      )}
 
       {loading && <PanelSkeleton height={280} />}
       {!loading && error && <AnalyticsEmptyState analyticsCap={analyticsCap} message={error} />}
@@ -126,8 +135,14 @@ function EventsPage() {
           )}
         </Drawer>
       )}
-    </PluginPage>
+    </>
   );
+
+  if (embedded) {
+    return body;
+  }
+
+  return <PluginPage layout={PageLayoutType.Canvas}>{body}</PluginPage>;
 }
 
 const getStyles = (theme: GrafanaTheme2) => ({

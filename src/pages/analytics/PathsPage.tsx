@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { PluginPage } from '@grafana/runtime';
-import { Button, Combobox, InlineField, Input, useStyles2 } from '@grafana/ui';
+import { Button, Combobox, InlineField, Input, Stack, useStyles2 } from '@grafana/ui';
 import { GrafanaTheme2, PageLayoutType } from '@grafana/data';
 import { css } from '@emotion/css';
 import { queryPaths } from '../../api/productAnalytics';
@@ -16,7 +16,7 @@ import { useTimeRange } from '../../utils/timeRange';
 
 const DEPTH_OPTIONS = [3, 4, 5, 6].map((d) => ({ label: `${d} steps`, value: d }));
 
-function PathsPage() {
+function PathsPage({ embedded = false }: { embedded?: boolean }) {
   const styles = useStyles2(getStyles);
   const { caps, loading: capsLoading } = useCapabilities();
   const analyticsCap = getAnalytics(caps);
@@ -42,14 +42,9 @@ function PathsPage() {
     { skip: !canQuery }
   );
 
-  return (
-    <PluginPage layout={PageLayoutType.Canvas}>
-      <div className={styles.header}>
-        <h2>Paths</h2>
-        <SqlPreviewButton sql={data?.meta?.sql} />
-      </div>
-
-      <AnalyticsFilterBar onRefresh={refetch} isLoading={loading}>
+  const controls = (
+    <Stack direction="row" gap={1} alignItems="center" wrap="wrap" justifyContent="space-between">
+      <Stack direction="row" gap={1} alignItems="center" wrap="wrap">
         <InlineField label="Start event" transparent>
           <EventPicker value={startEvent} onChange={setStartEvent} placeholder="Any event..." allowClear width={24} />
         </InlineField>
@@ -73,7 +68,26 @@ function PathsPage() {
         <Button size="sm" variant="secondary" onClick={refetch}>
           Run
         </Button>
-      </AnalyticsFilterBar>
+      </Stack>
+      <SqlPreviewButton sql={data?.meta?.sql} />
+    </Stack>
+  );
+
+  const body = (
+    <>
+      {embedded ? (
+        <div style={{ marginBottom: 16 }}>{controls}</div>
+      ) : (
+        <>
+          <div className={styles.header}>
+            <h2>Paths</h2>
+            <SqlPreviewButton sql={data?.meta?.sql} />
+          </div>
+          <AnalyticsFilterBar onRefresh={refetch} isLoading={loading}>
+            {controls}
+          </AnalyticsFilterBar>
+        </>
+      )}
 
       {loading && <PanelSkeleton height={260} />}
       {!loading && error && <AnalyticsEmptyState analyticsCap={analyticsCap} message={error} />}
@@ -89,8 +103,14 @@ function PathsPage() {
           keyField={(row: unknown[]) => String(row[0] ?? '')}
         />
       )}
-    </PluginPage>
+    </>
   );
+
+  if (embedded) {
+    return body;
+  }
+
+  return <PluginPage layout={PageLayoutType.Canvas}>{body}</PluginPage>;
 }
 
 const getStyles = (theme: GrafanaTheme2) => ({

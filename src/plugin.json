@@ -46,39 +46,16 @@
   "includes": [
     {
       "type": "page",
-      "name": "Services",
+      "name": "Monitoring",
       "path": "/a/omnivya-apm-app/services",
+      "icon": "apps",
       "addToNav": true,
       "defaultNav": true,
       "role": "Viewer"
     },
     {
       "type": "page",
-      "name": "Jobs",
-      "path": "/a/omnivya-apm-app/jobs",
-      "icon": "calendar-alt",
-      "addToNav": true,
-      "role": "Viewer"
-    },
-    {
-      "type": "page",
-      "name": "Capacity",
-      "path": "/a/omnivya-apm-app/capacity",
-      "icon": "cube",
-      "addToNav": true,
-      "role": "Viewer"
-    },
-    {
-      "type": "page",
-      "name": "My Apps",
-      "path": "/a/omnivya-apm-app/favorites",
-      "icon": "favorite",
-      "addToNav": true,
-      "role": "Viewer"
-    },
-    {
-      "type": "page",
-      "name": "Ops Status",
+      "name": "Status",
       "path": "/a/omnivya-apm-app/ops",
       "icon": "monitor",
       "addToNav": true,
@@ -94,56 +71,9 @@
     },
     {
       "type": "page",
-      "name": "Dependencies",
-      "path": "/a/omnivya-apm-app/dependencies",
-      "addToNav": true,
-      "role": "Viewer"
-    },
-    {
-      "type": "page",
-      "name": "Trends",
-      "path": "/a/omnivya-apm-app/analytics/trends",
+      "name": "Analytics",
+      "path": "/a/omnivya-apm-app/analytics",
       "icon": "chart-line",
-      "addToNav": true,
-      "role": "Viewer"
-    },
-    {
-      "type": "page",
-      "name": "Funnels",
-      "path": "/a/omnivya-apm-app/analytics/funnels",
-      "icon": "filter",
-      "addToNav": true,
-      "role": "Viewer"
-    },
-    {
-      "type": "page",
-      "name": "Retention",
-      "path": "/a/omnivya-apm-app/analytics/retention",
-      "icon": "table",
-      "addToNav": true,
-      "role": "Viewer"
-    },
-    {
-      "type": "page",
-      "name": "Paths",
-      "path": "/a/omnivya-apm-app/analytics/paths",
-      "icon": "share-alt",
-      "addToNav": true,
-      "role": "Viewer"
-    },
-    {
-      "type": "page",
-      "name": "Events",
-      "path": "/a/omnivya-apm-app/analytics/events",
-      "icon": "list-ul",
-      "addToNav": true,
-      "role": "Viewer"
-    },
-    {
-      "type": "page",
-      "name": "Persons",
-      "path": "/a/omnivya-apm-app/analytics/persons",
-      "icon": "users-alt",
       "addToNav": true,
       "role": "Viewer"
     },

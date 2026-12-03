@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { PluginPage } from '@grafana/runtime';
-import { Button, Combobox, InlineField, useStyles2 } from '@grafana/ui';
+import { Button, Combobox, InlineField, Stack, useStyles2 } from '@grafana/ui';
 import { GrafanaTheme2, PageLayoutType } from '@grafana/data';
 import { css } from '@emotion/css';
 import { queryRetention } from '../../api/productAnalytics';
@@ -20,7 +20,7 @@ const PERIOD_OPTIONS = [
 
 const COHORT_SIZES = [4, 6, 8, 12].map((n) => ({ label: `${n} periods`, value: n }));
 
-function RetentionPage() {
+function RetentionPage({ embedded = false }: { embedded?: boolean }) {
   const styles = useStyles2(getStyles);
   const { caps, loading: capsLoading } = useCapabilities();
   const analyticsCap = getAnalytics(caps);
@@ -48,14 +48,9 @@ function RetentionPage() {
     { skip: !canQuery }
   );
 
-  return (
-    <PluginPage layout={PageLayoutType.Canvas}>
-      <div className={styles.header}>
-        <h2>Retention</h2>
-        <SqlPreviewButton sql={data?.meta?.sql} />
-      </div>
-
-      <AnalyticsFilterBar onRefresh={refetch} isLoading={loading}>
+  const controls = (
+    <Stack direction="row" gap={1} alignItems="center" wrap="wrap" justifyContent="space-between">
+      <Stack direction="row" gap={1} alignItems="center" wrap="wrap">
         <InlineField label="Start" transparent>
           <EventPicker value={startEvent} onChange={setStartEvent} width={22} />
         </InlineField>
@@ -81,7 +76,26 @@ function RetentionPage() {
         <Button size="sm" variant="secondary" onClick={refetch}>
           Run
         </Button>
-      </AnalyticsFilterBar>
+      </Stack>
+      <SqlPreviewButton sql={data?.meta?.sql} />
+    </Stack>
+  );
+
+  const body = (
+    <>
+      {embedded ? (
+        <div style={{ marginBottom: 16 }}>{controls}</div>
+      ) : (
+        <>
+          <div className={styles.header}>
+            <h2>Retention</h2>
+            <SqlPreviewButton sql={data?.meta?.sql} />
+          </div>
+          <AnalyticsFilterBar onRefresh={refetch} isLoading={loading}>
+            {controls}
+          </AnalyticsFilterBar>
+        </>
+      )}
 
       {loading && <PanelSkeleton height={280} />}
       {!loading && error && <AnalyticsEmptyState analyticsCap={analyticsCap} message={error} />}
@@ -121,8 +135,14 @@ function RetentionPage() {
           </table>
         </div>
       )}
-    </PluginPage>
+    </>
   );
+
+  if (embedded) {
+    return body;
+  }
+
+  return <PluginPage layout={PageLayoutType.Canvas}>{body}</PluginPage>;
 }
 
 const getStyles = (theme: GrafanaTheme2) => ({

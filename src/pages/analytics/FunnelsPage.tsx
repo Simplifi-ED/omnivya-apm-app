@@ -1,6 +1,6 @@
 import React, { useMemo, useState } from 'react';
 import { PluginPage } from '@grafana/runtime';
-import { Button, Combobox, InlineField, Switch, useStyles2 } from '@grafana/ui';
+import { Button, Combobox, InlineField, Stack, Switch, useStyles2 } from '@grafana/ui';
 import { GrafanaTheme2, PageLayoutType } from '@grafana/data';
 import { css } from '@emotion/css';
 import { useNavigate } from 'react-router-dom';
@@ -24,7 +24,7 @@ const WINDOW_OPTIONS = [
   { label: '90 days', value: 7776000 },
 ];
 
-function FunnelsPage() {
+function FunnelsPage({ embedded = false }: { embedded?: boolean }) {
   const styles = useStyles2(getStyles);
   const navigate = useNavigate();
   const { caps, loading: capsLoading } = useCapabilities();
@@ -74,14 +74,9 @@ function FunnelsPage() {
 
   const firstCount = stepStats[0]?.reached ?? 0;
 
-  return (
-    <PluginPage layout={PageLayoutType.Canvas}>
-      <div className={styles.header}>
-        <h2>Funnels</h2>
-        <SqlPreviewButton sql={data?.meta?.sql} />
-      </div>
-
-      <AnalyticsFilterBar onRefresh={refetch} isLoading={loading}>
+  const controls = (
+    <Stack direction="row" gap={1} alignItems="center" wrap="wrap" justifyContent="space-between">
+      <Stack direction="row" gap={1} alignItems="center" wrap="wrap">
         <InlineField label="Window" transparent>
           <Combobox
             options={WINDOW_OPTIONS}
@@ -98,7 +93,26 @@ function FunnelsPage() {
         <Button size="sm" variant="secondary" onClick={refetch}>
           Run
         </Button>
-      </AnalyticsFilterBar>
+      </Stack>
+      <SqlPreviewButton sql={data?.meta?.sql} />
+    </Stack>
+  );
+
+  const body = (
+    <>
+      {embedded ? (
+        <div style={{ marginBottom: 16 }}>{controls}</div>
+      ) : (
+        <>
+          <div className={styles.header}>
+            <h2>Funnels</h2>
+            <SqlPreviewButton sql={data?.meta?.sql} />
+          </div>
+          <AnalyticsFilterBar onRefresh={refetch} isLoading={loading}>
+            {controls}
+          </AnalyticsFilterBar>
+        </>
+      )}
 
       <div className={styles.builderBox}>
         <StepBuilder steps={steps} onChange={setSteps} />
@@ -119,7 +133,9 @@ function FunnelsPage() {
                 key={st.stepNum}
                 type="button"
                 className={styles.barRow}
-                onClick={() => navigate(`${PLUGIN_BASE_URL}/${ROUTES.AnalyticsPersons}?dropped_step=${st.stepNum}`)}
+                onClick={() =>
+                  navigate(`${PLUGIN_BASE_URL}/${ROUTES.Analytics}?tab=persons&dropped_step=${st.stepNum}`)
+                }
               >
                 <div className={styles.barLabel}>
                   <span>
@@ -137,8 +153,14 @@ function FunnelsPage() {
           })}
         </div>
       )}
-    </PluginPage>
+    </>
   );
+
+  if (embedded) {
+    return body;
+  }
+
+  return <PluginPage layout={PageLayoutType.Canvas}>{body}</PluginPage>;
 }
 
 const getStyles = (theme: GrafanaTheme2) => ({

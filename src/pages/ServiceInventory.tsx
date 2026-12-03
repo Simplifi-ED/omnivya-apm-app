@@ -19,6 +19,7 @@ import { dateMath, GrafanaTheme2 } from '@grafana/data';
 import { css } from '@emotion/css';
 import { getServices, getCapabilities, ServiceSummary, Capabilities } from '../api/client';
 import { getFleetOwnership, FleetOwnershipResponse } from '../api/ownership';
+import { MonitoringTabs } from '../components/HubTabsBar';
 import { describeTimeRange } from '../utils/timeRangeOptions';
 import { useAppNavigate, sanitizeParam } from '../utils/navigation';
 import { formatDuration } from '../utils/format';
@@ -353,6 +354,7 @@ function ServiceInventory() {
   return (
     <PluginPage>
       <div className={styles.container}>
+        <MonitoringTabs active="services" />
         {error && (
           <Alert severity="error" title="Error">
             {error}

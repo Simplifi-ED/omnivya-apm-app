@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { PluginPage } from '@grafana/runtime';
-import { Button, Drawer, Input, LinkButton, useStyles2 } from '@grafana/ui';
+import { Button, Drawer, Input, LinkButton, Stack, useStyles2 } from '@grafana/ui';
 import { GrafanaTheme2, PageLayoutType } from '@grafana/data';
 import { css } from '@emotion/css';
 import { useSearchParams } from 'react-router-dom';
@@ -16,7 +16,7 @@ import { useFetch } from '../../utils/useFetch';
 import { useTimeRange } from '../../utils/timeRange';
 import { useUrlParams } from '../../utils/useUrlState';
 
-function PersonsPage() {
+function PersonsPage({ embedded = false }: { embedded?: boolean }) {
   const styles = useStyles2(getStyles);
   const [searchParams] = useSearchParams();
   const setUrlParams = useUrlParams();
@@ -49,26 +49,48 @@ function PersonsPage() {
 
   const defaultService = caps?.services?.[0];
 
-  return (
-    <PluginPage layout={PageLayoutType.Canvas}>
-      <div className={styles.header}>
-        <h2>Persons</h2>
-        <SqlPreviewButton sql={data?.meta?.sql} />
-      </div>
+  const searchControls = (
+    <Stack direction="row" gap={1} alignItems="center" justifyContent="space-between" wrap="wrap">
+      <form onSubmit={onSearch} className={styles.searchForm}>
+        <Input
+          width={32}
+          value={queryInput}
+          placeholder="Search distinct_id or anon_id..."
+          onChange={(e) => setQueryInput(e.currentTarget.value)}
+        />
+        <Button type="submit" size="sm" variant="secondary">
+          Search
+        </Button>
+      </form>
+      <SqlPreviewButton sql={data?.meta?.sql} />
+    </Stack>
+  );
 
-      <AnalyticsFilterBar onRefresh={refetch} isLoading={loading}>
-        <form onSubmit={onSearch} className={styles.searchForm}>
-          <Input
-            width={32}
-            value={queryInput}
-            placeholder="Search distinct_id or anon_id..."
-            onChange={(e) => setQueryInput(e.currentTarget.value)}
-          />
-          <Button type="submit" size="sm" variant="secondary">
-            Search
-          </Button>
-        </form>
-      </AnalyticsFilterBar>
+  const body = (
+    <>
+      {embedded ? (
+        <div style={{ marginBottom: 16 }}>{searchControls}</div>
+      ) : (
+        <>
+          <div className={styles.header}>
+            <h2>Persons</h2>
+            <SqlPreviewButton sql={data?.meta?.sql} />
+          </div>
+          <AnalyticsFilterBar onRefresh={refetch} isLoading={loading}>
+            <form onSubmit={onSearch} className={styles.searchForm}>
+              <Input
+                width={32}
+                value={queryInput}
+                placeholder="Search distinct_id or anon_id..."
+                onChange={(e) => setQueryInput(e.currentTarget.value)}
+              />
+              <Button type="submit" size="sm" variant="secondary">
+                Search
+              </Button>
+            </form>
+          </AnalyticsFilterBar>
+        </>
+      )}
 
       {loading && <PanelSkeleton height={280} />}
       {!loading && error && <AnalyticsEmptyState analyticsCap={analyticsCap} message={error} />}
@@ -136,8 +158,14 @@ function PersonsPage() {
           )}
         </Drawer>
       )}
-    </PluginPage>
+    </>
   );
+
+  if (embedded) {
+    return body;
+  }
+
+  return <PluginPage layout={PageLayoutType.Canvas}>{body}</PluginPage>;
 }
 
 const getStyles = (theme: GrafanaTheme2) => ({

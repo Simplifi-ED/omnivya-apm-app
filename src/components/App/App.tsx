@@ -16,12 +16,7 @@ const OpsStatusBoard = React.lazy(() => import('../../pages/OpsStatusBoard'));
 const Dependencies = React.lazy(() => import('../../pages/Dependencies'));
 const ServiceMap = React.lazy(() => import('../../pages/ServiceMap'));
 const DependencyDetail = React.lazy(() => import('../../pages/DependencyDetail'));
-const TrendsPage = React.lazy(() => import('../../pages/analytics/TrendsPage'));
-const FunnelsPage = React.lazy(() => import('../../pages/analytics/FunnelsPage'));
-const RetentionPage = React.lazy(() => import('../../pages/analytics/RetentionPage'));
-const PathsPage = React.lazy(() => import('../../pages/analytics/PathsPage'));
-const EventsPage = React.lazy(() => import('../../pages/analytics/EventsPage'));
-const PersonsPage = React.lazy(() => import('../../pages/analytics/PersonsPage'));
+const AnalyticsPage = React.lazy(() => import('../../pages/analytics/AnalyticsPage'));
 
 function FavoritesRedirect() {
   const { search } = useLocation();
@@ -183,50 +178,58 @@ function App(props: AppRootProps) {
             }
           />
           <Route
+            path={ROUTES.Analytics}
+            element={
+              <ErrorBoundary label="Analytics">
+                <AnalyticsPage />
+              </ErrorBoundary>
+            }
+          />
+          <Route
             path={ROUTES.AnalyticsTrends}
             element={
-              <ErrorBoundary label="Trends">
-                <TrendsPage />
+              <ErrorBoundary label="Analytics">
+                <AnalyticsPage defaultTab="trends" />
               </ErrorBoundary>
             }
           />
           <Route
             path={ROUTES.AnalyticsFunnels}
             element={
-              <ErrorBoundary label="Funnels">
-                <FunnelsPage />
+              <ErrorBoundary label="Analytics">
+                <AnalyticsPage defaultTab="funnels" />
               </ErrorBoundary>
             }
           />
           <Route
             path={ROUTES.AnalyticsRetention}
             element={
-              <ErrorBoundary label="Retention">
-                <RetentionPage />
+              <ErrorBoundary label="Analytics">
+                <AnalyticsPage defaultTab="retention" />
               </ErrorBoundary>
             }
           />
           <Route
             path={ROUTES.AnalyticsPaths}
             element={
-              <ErrorBoundary label="Paths">
-                <PathsPage />
+              <ErrorBoundary label="Analytics">
+                <AnalyticsPage defaultTab="paths" />
               </ErrorBoundary>
             }
           />
           <Route
             path={ROUTES.AnalyticsEvents}
             element={
-              <ErrorBoundary label="Events">
-                <EventsPage />
+              <ErrorBoundary label="Analytics">
+                <AnalyticsPage defaultTab="events" />
               </ErrorBoundary>
             }
           />
           <Route
             path={ROUTES.AnalyticsPersons}
             element={
-              <ErrorBoundary label="Persons">
-                <PersonsPage />
+              <ErrorBoundary label="Analytics">
+                <AnalyticsPage defaultTab="persons" />
               </ErrorBoundary>
             }
           />

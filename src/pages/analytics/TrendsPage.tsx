@@ -1,6 +1,6 @@
 import React, { useMemo, useState } from 'react';
 import { PluginPage } from '@grafana/runtime';
-import { Button, Combobox, InlineField, Switch, useStyles2 } from '@grafana/ui';
+import { Button, Combobox, InlineField, Stack, Switch, useStyles2 } from '@grafana/ui';
 import { FieldType, GrafanaTheme2, LoadingState, PageLayoutType, toDataFrame } from '@grafana/data';
 import { EmbeddedScene, PanelBuilders, SceneDataNode, SceneFlexItem, SceneFlexLayout } from '@grafana/scenes';
 import { css } from '@emotion/css';
@@ -29,7 +29,7 @@ const MATH_OPTIONS = [
   { label: 'Per user', value: 'per_user' },
 ] as const;
 
-function TrendsPage() {
+function TrendsPage({ embedded = false }: { embedded?: boolean }) {
   const styles = useStyles2(getStyles);
   const { caps, loading: capsLoading } = useCapabilities();
   const analyticsCap = getAnalytics(caps);
@@ -104,17 +104,9 @@ function TrendsPage() {
     });
   }, [data, event, math]);
 
-  return (
-    <PluginPage layout={PageLayoutType.Canvas}>
-      <div className={styles.header}>
-        <h2>Trends</h2>
-        <div className={styles.actions}>
-          <Switch label="Table view" value={tableView} onChange={(e) => setTableView(e.currentTarget.checked)} />
-          <SqlPreviewButton sql={data?.meta?.sql} />
-        </div>
-      </div>
-
-      <AnalyticsFilterBar onRefresh={refetch} isLoading={loading}>
+  const controls = (
+    <Stack direction="row" gap={1} alignItems="center" wrap="wrap" justifyContent="space-between">
+      <Stack direction="row" gap={1} alignItems="center" wrap="wrap">
         <InlineField label="Event" transparent>
           <EventPicker value={event} onChange={setEvent} />
         </InlineField>
@@ -145,7 +137,32 @@ function TrendsPage() {
         <Button size="sm" variant="secondary" onClick={refetch}>
           Run
         </Button>
-      </AnalyticsFilterBar>
+      </Stack>
+      <Stack direction="row" gap={1.5} alignItems="center">
+        <Switch label="Table view" value={tableView} onChange={(e) => setTableView(e.currentTarget.checked)} />
+        <SqlPreviewButton sql={data?.meta?.sql} />
+      </Stack>
+    </Stack>
+  );
+
+  const body = (
+    <>
+      {embedded ? (
+        <div className={styles.controlsBox}>{controls}</div>
+      ) : (
+        <>
+          <div className={styles.header}>
+            <h2>Trends</h2>
+            <div className={styles.actions}>
+              <Switch label="Table view" value={tableView} onChange={(e) => setTableView(e.currentTarget.checked)} />
+              <SqlPreviewButton sql={data?.meta?.sql} />
+            </div>
+          </div>
+          <AnalyticsFilterBar onRefresh={refetch} isLoading={loading}>
+            {controls}
+          </AnalyticsFilterBar>
+        </>
+      )}
 
       {loading && <PanelSkeleton height={320} />}
       {!loading && error && <AnalyticsEmptyState analyticsCap={analyticsCap} message={error} />}
@@ -171,8 +188,14 @@ function TrendsPage() {
           </div>
         </>
       )}
-    </PluginPage>
+    </>
   );
+
+  if (embedded) {
+    return body;
+  }
+
+  return <PluginPage layout={PageLayoutType.Canvas}>{body}</PluginPage>;
 }
 
 const getStyles = (theme: GrafanaTheme2) => ({
@@ -186,6 +209,9 @@ const getStyles = (theme: GrafanaTheme2) => ({
     display: flex;
     align-items: center;
     gap: ${theme.spacing(1.5)};
+  `,
+  controlsBox: css`
+    margin-bottom: ${theme.spacing(2)};
   `,
   panelBox: css`
     margin-bottom: ${theme.spacing(2)};

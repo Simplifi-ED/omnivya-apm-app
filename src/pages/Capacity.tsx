@@ -36,6 +36,7 @@ import {
   CapacityForecastResponse,
 } from '../api/capacity';
 import { DataState } from '../components/DataState';
+import { MonitoringTabs } from '../components/HubTabsBar';
 import { TableSkeleton } from '../components/Skeleton';
 import { useTimeRange } from '../utils/timeRange';
 import { useAppNavigate, sanitizeParam } from '../utils/navigation';
@@ -735,6 +736,7 @@ function Capacity() {
   return (
     <PluginPage>
       <Stack direction="column" gap={2}>
+        <MonitoringTabs active="capacity" />
         <Stack direction="row" justifyContent="space-between" alignItems="center" wrap="wrap" gap={2}>
           <Stack direction="row" gap={1.5} alignItems="center" wrap="wrap">
             <InlineField label="Namespace" noMargin>
