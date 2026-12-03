@@ -81,4 +81,9 @@ export interface AppPluginSettings {
   maxWindowDays?: number;
   /** PII handling mode for props matching denylist: "hash" (default) or "drop". */
   piiMode?: 'hash' | 'drop';
+  /**
+   * Optional hourly on-demand unit rates for Capacity USD estimates.
+   * Defaults: cpuHourUsd 0.0316, memoryGibHourUsd 0.0042.
+   */
+  capacityCostRates?: { cpuHourUsd?: number; memoryGibHourUsd?: number };
 }

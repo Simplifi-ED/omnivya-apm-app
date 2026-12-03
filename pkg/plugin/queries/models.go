@@ -128,6 +128,17 @@ type PluginSettings struct {
 	RegistryTable  string `json:"registryTable,omitempty"`
 	MaxWindowDays  int    `json:"maxWindowDays,omitempty"`
 	PIIMode        string `json:"piiMode,omitempty"`
+
+	// CapacityCostRates overrides the on-demand unit rates used for Capacity
+	// reclaimable/deficit USD estimates. Zero values keep the built-in defaults
+	// ($0.0316/vCPU-hr, $0.0042/GiB-hr).
+	CapacityCostRates CapacityCostRates `json:"capacityCostRates"`
+}
+
+// CapacityCostRates are hourly on-demand unit prices for Capacity savings estimates.
+type CapacityCostRates struct {
+	CPUHourUSD    float64 `json:"cpuHourUsd,omitempty"`
+	MemoryGiBHour float64 `json:"memoryGibHourUsd,omitempty"`
 }
 
 // AnalyticsSettings returns normalized product analytics settings with defaults applied.
