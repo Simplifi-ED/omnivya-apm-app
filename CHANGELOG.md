@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.36.3](https://github.com/Simplifi-ED/omnivya-apm-app/compare/omnivya-apm-app-v0.36.2...omnivya-apm-app-v0.36.3) (2026-12-04)
+
+
+### Bug Fixes
+
+* **analytics:** serve product analytics under /insights to avoid content blockers ([#48](https://github.com/Simplifi-ED/omnivya-apm-app/issues/48)) ([586aed1](https://github.com/Simplifi-ED/omnivya-apm-app/commit/586aed1e26b1d9e21d0f818fdc3264b92dad035c))
+
 ## [0.36.2](https://github.com/Simplifi-ED/omnivya-apm-app/compare/omnivya-apm-app-v0.36.1...omnivya-apm-app-v0.36.2) (2026-12-04)
 
 
