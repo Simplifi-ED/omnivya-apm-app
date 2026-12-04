@@ -41,17 +41,23 @@ function EventsPage({ embedded = false }: { embedded?: boolean }) {
     { skip: !canQuery }
   );
 
-  const { data: sampleData, loading: sampleLoading } = useFetch(
+  const {
+    data: sampleData,
+    loading: sampleLoading,
+    error: sampleError,
+  } = useFetch(
     () => getAnalyticsEventSample(selectedEvent ?? '', fromMs, toMs, environment || undefined, platform || undefined),
     [selectedEvent, fromMs, toMs, environment, platform],
     { skip: !selectedEvent }
   );
 
-  const { data: propsData } = useFetch(
-    () => getAnalyticsEventProps(selectedEvent ?? '', fromMs, toMs),
-    [selectedEvent, fromMs, toMs],
-    { skip: !selectedEvent }
-  );
+  const {
+    data: propsData,
+    loading: propsLoading,
+    error: propsError,
+  } = useFetch(() => getAnalyticsEventProps(selectedEvent ?? '', fromMs, toMs), [selectedEvent, fromMs, toMs], {
+    skip: !selectedEvent,
+  });
 
   const filteredRows = useMemo(() => {
     if (!data?.rows) {
@@ -158,7 +164,15 @@ function EventsPage({ embedded = false }: { embedded?: boolean }) {
 
       {selectedEvent && (
         <Drawer title={`Event: ${selectedEvent}`} size="lg" onClose={() => setSelectedEvent(null)}>
-          {sampleLoading && <PanelSkeleton height={200} />}
+          {(sampleLoading || propsLoading) && <PanelSkeleton height={200} />}
+          {!(sampleLoading || propsLoading) && (sampleError || propsError) && (
+            <AnalyticsEmptyState analyticsCap={analyticsCap} message={sampleError || propsError || undefined} />
+          )}
+          {!(sampleLoading || propsLoading) &&
+            !sampleError &&
+            !propsError &&
+            (!propsData || propsData.rows.length === 0) &&
+            (!sampleData || sampleData.rows.length === 0) && <AnalyticsEmptyState analyticsCap={analyticsCap} />}
           {propsData && propsData.rows.length > 0 && (
             <div className={styles.drawerSection}>
               <h4>Top Properties</h4>

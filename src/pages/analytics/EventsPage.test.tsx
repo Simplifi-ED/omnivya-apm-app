@@ -3,20 +3,10 @@ import { fireEvent, render, screen } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import EventsPage from './EventsPage';
 
+const mockUseFetch = jest.fn();
+
 jest.mock('../../utils/useFetch', () => ({
-  useFetch: () => ({
-    data: {
-      columns: ['event', '24h', '7d', 'users', 'last_seen'],
-      rows: [
-        ['page_viewed', 1200, 8400, 950, '2026-12-03'],
-        ['custom_beta_click', 15, 42, 8, '2026-12-03'],
-      ],
-      meta: { query_ms: 1, rows_scanned: 200 },
-    },
-    loading: false,
-    error: null,
-    refetch: jest.fn(),
-  }),
+  useFetch: (...args: unknown[]) => mockUseFetch(...args),
 }));
 
 jest.mock('../../utils/capabilities', () => ({
@@ -32,6 +22,32 @@ jest.mock('../../utils/timeRange', () => ({
 }));
 
 describe('EventsPage', () => {
+  beforeEach(() => {
+    mockUseFetch.mockImplementation((_fn: unknown, deps: unknown[]) => {
+      if (deps.length === 2) {
+        return {
+          data: {
+            columns: ['event', '24h', '7d', 'users', 'last_seen'],
+            rows: [
+              ['page_viewed', 1200, 8400, 950, '2026-12-03'],
+              ['custom_beta_click', 15, 42, 8, '2026-12-03'],
+            ],
+            meta: { query_ms: 1, rows_scanned: 200 },
+          },
+          loading: false,
+          error: null,
+          refetch: jest.fn(),
+        };
+      }
+      return {
+        data: { columns: [], rows: [], meta: { query_ms: 1, rows_scanned: 0 } },
+        loading: false,
+        error: null,
+        refetch: jest.fn(),
+      };
+    });
+  });
+
   it('filters events by search query and registry status', async () => {
     render(
       <MemoryRouter>
@@ -50,5 +66,8 @@ describe('EventsPage', () => {
     fireEvent.change(screen.getByPlaceholderText('Search events...'), { target: { value: 'page' } });
     expect(screen.getByText('page_viewed')).toBeInTheDocument();
     expect(screen.queryByText('custom_beta_click')).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByText('page_viewed'));
+    expect(screen.getByText('No events in range')).toBeInTheDocument();
   });
 });
