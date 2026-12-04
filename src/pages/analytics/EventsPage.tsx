@@ -10,6 +10,12 @@ import { AnalyticsPanelCard } from '../../components/analytics/AnalyticsWorkbenc
 import { SqlPreviewButton } from '../../components/analytics/SqlPreviewButton';
 import { PanelSkeleton } from '../../components/Skeleton';
 import { AnalyticsTable } from '../../components/analytics/AnalyticsTable';
+import {
+  formatEventTimestamp,
+  parsePropsEntries,
+  parseStringArray,
+  truncateId,
+} from '../../components/analytics/analyticsFormatters';
 import { useCapabilities, getAnalytics } from '../../utils/capabilities';
 import { REGISTERED_EVENT_SET } from '../../utils/eventsRegistry';
 import { useFetch } from '../../utils/useFetch';
@@ -155,7 +161,18 @@ function EventsPage({ embedded = false }: { embedded?: boolean }) {
                 label: 'Unique users',
                 render: (row: unknown[]) => <span className={styles.num}>{Number(row[3] ?? 0).toLocaleString()}</span>,
               },
-              { id: 'last_seen', label: 'Last seen', render: (row: unknown[]) => String(row[4] ?? '') },
+              {
+                id: 'last_seen',
+                label: 'Last seen',
+                render: (row: unknown[]) => {
+                  const ts = formatEventTimestamp(row[4]);
+                  return (
+                    <span className={styles.nowrap} title={ts.title}>
+                      {ts.label}
+                    </span>
+                  );
+                },
+              },
             ]}
             keyField={(row: unknown[]) => String(row[0] ?? '')}
           />
@@ -175,13 +192,39 @@ function EventsPage({ embedded = false }: { embedded?: boolean }) {
             (!sampleData || sampleData.rows.length === 0) && <AnalyticsEmptyState analyticsCap={analyticsCap} />}
           {propsData && propsData.rows.length > 0 && (
             <div className={styles.drawerSection}>
-              <h4>Top Properties</h4>
+              <h4 className={styles.sectionTitle}>Top Properties</h4>
               <AnalyticsTable
                 rows={propsData.rows}
                 columns={[
-                  { id: 'key', label: 'Property', render: (r: unknown[]) => String(r[0] ?? '') },
-                  { id: 'count', label: 'Count', render: (r: unknown[]) => String(r[1] ?? 0) },
-                  { id: 'values', label: 'Sample values', render: (r: unknown[]) => JSON.stringify(r[2] ?? []) },
+                  {
+                    id: 'key',
+                    label: 'Property',
+                    render: (r: unknown[]) => <code className={styles.propKey}>{String(r[0] ?? '')}</code>,
+                  },
+                  {
+                    id: 'count',
+                    label: 'Count',
+                    render: (r: unknown[]) => <span className={styles.num}>{Number(r[1] ?? 0).toLocaleString()}</span>,
+                  },
+                  {
+                    id: 'values',
+                    label: 'Sample values',
+                    render: (r: unknown[]) => {
+                      const vals = parseStringArray(r[2]);
+                      if (vals.length === 0) {
+                        return <span className={styles.muted}>—</span>;
+                      }
+                      return (
+                        <div className={styles.chipList}>
+                          {vals.map((val, idx) => (
+                            <span key={`${val}-${idx}`} className={styles.valueChip} title={val}>
+                              {val}
+                            </span>
+                          ))}
+                        </div>
+                      );
+                    },
+                  },
                 ]}
                 keyField={(r: unknown[]) => String(r[0] ?? '')}
               />
@@ -189,15 +232,55 @@ function EventsPage({ embedded = false }: { embedded?: boolean }) {
           )}
           {sampleData && sampleData.rows.length > 0 && (
             <div className={styles.drawerSection}>
-              <h4>Recent Sample Rows (Last 50)</h4>
+              <h4 className={styles.sectionTitle}>Recent Sample Rows (Last 50)</h4>
               <AnalyticsTable
                 rows={sampleData.rows}
-                columns={sampleData.columns.map((col, idx) => ({
-                  id: col,
-                  label: col,
-                  render: (r: unknown[]) =>
-                    typeof r[idx] === 'object' && r[idx] !== null ? JSON.stringify(r[idx]) : String(r[idx] ?? ''),
-                }))}
+                columns={sampleData.columns
+                  .map((col, idx) => ({ col, idx }))
+                  .filter(({ col }) => col !== 'event')
+                  .map(({ col, idx }) => ({
+                    id: col,
+                    label: col === 'ts' ? 'Time' : col,
+                    render: (r: unknown[]) => {
+                      const val = r[idx];
+                      if (col === 'ts') {
+                        const ts = formatEventTimestamp(val);
+                        return (
+                          <span className={styles.nowrap} title={ts.title}>
+                            {ts.label}
+                          </span>
+                        );
+                      }
+                      if (col === 'distinct_id' || col === 'anon_id' || col === 'session_id') {
+                        const id = truncateId(val);
+                        return (
+                          <code className={styles.idCell} title={id.full}>
+                            {id.short}
+                          </code>
+                        );
+                      }
+                      if (col === 'platform' || col === 'env') {
+                        const str = String(val ?? '');
+                        return str ? <Badge text={str} color="blue" /> : <span className={styles.muted}>—</span>;
+                      }
+                      if (col === 'props') {
+                        const entries = parsePropsEntries(val);
+                        if (entries.length === 0) {
+                          return <span className={styles.muted}>—</span>;
+                        }
+                        return (
+                          <div className={styles.chipList}>
+                            {entries.map(([k, v]) => (
+                              <span key={k} className={styles.propChip} title={`${k}: ${v}`}>
+                                <span className={styles.propChipKey}>{k}:</span> {v}
+                              </span>
+                            ))}
+                          </div>
+                        );
+                      }
+                      return typeof val === 'object' && val !== null ? JSON.stringify(val) : String(val ?? '');
+                    },
+                  }))}
                 keyField={(r: unknown[], idx: number) => `${String(r[0])}-${idx}`}
               />
             </div>
@@ -237,6 +320,61 @@ const getStyles = (theme: GrafanaTheme2) => ({
   `,
   num: css`
     font-variant-numeric: tabular-nums;
+  `,
+  nowrap: css`
+    white-space: nowrap;
+    font-variant-numeric: tabular-nums;
+  `,
+  muted: css`
+    color: ${theme.colors.text.disabled};
+  `,
+  sectionTitle: css`
+    margin-bottom: ${theme.spacing(1.5)};
+    font-size: ${theme.typography.h5.fontSize};
+    font-weight: ${theme.typography.h5.fontWeight};
+  `,
+  propKey: css`
+    font-size: ${theme.typography.bodySmall.fontSize};
+    white-space: nowrap;
+  `,
+  idCell: css`
+    font-size: ${theme.typography.bodySmall.fontSize};
+    white-space: nowrap;
+  `,
+  chipList: css`
+    display: flex;
+    flex-wrap: wrap;
+    gap: ${theme.spacing(0.5)};
+    max-width: 440px;
+  `,
+  valueChip: css`
+    display: inline-block;
+    max-width: 240px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    padding: 2px ${theme.spacing(0.75)};
+    border-radius: ${theme.shape.radius.default};
+    background: ${theme.colors.background.secondary};
+    border: 1px solid ${theme.colors.border.weak};
+    font-family: ${theme.typography.fontFamilyMonospace};
+    font-size: ${theme.typography.bodySmall.fontSize};
+  `,
+  propChip: css`
+    display: inline-block;
+    max-width: 260px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    padding: 2px ${theme.spacing(0.75)};
+    border-radius: ${theme.shape.radius.default};
+    background: ${theme.colors.background.secondary};
+    border: 1px solid ${theme.colors.border.weak};
+    font-size: ${theme.typography.bodySmall.fontSize};
+  `,
+  propChipKey: css`
+    color: ${theme.colors.text.secondary};
+    font-weight: ${theme.typography.fontWeightMedium};
   `,
   drawerSection: css`
     margin-bottom: ${theme.spacing(3)};
