@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.36.5](https://github.com/Simplifi-ED/omnivya-apm-app/compare/omnivya-apm-app-v0.36.4...omnivya-apm-app-v0.36.5) (2026-12-04)
+
+
+### Bug Fixes
+
+* **analytics:** polish event and person drawer formatting and layout ([#52](https://github.com/Simplifi-ED/omnivya-apm-app/issues/52)) ([3101d6c](https://github.com/Simplifi-ED/omnivya-apm-app/commit/3101d6c7c0a4fefce4cd19bc699e4ec01981b69b))
+
 ## [0.36.4](https://github.com/Simplifi-ED/omnivya-apm-app/compare/omnivya-apm-app-v0.36.3...omnivya-apm-app-v0.36.4) (2026-12-04)
 
 
