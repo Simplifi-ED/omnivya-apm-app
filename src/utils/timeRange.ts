@@ -1,6 +1,6 @@
 import { useCallback, useMemo, useState, useSyncExternalStore } from 'react';
 import { useSearchParams } from 'react-router-dom';
-import { dateMath } from '@grafana/data';
+import { dateMath, dateTime, type TimeRange } from '@grafana/data';
 
 const DEFAULT_FROM = 'now-1h';
 const DEFAULT_TO = 'now';
@@ -44,6 +44,13 @@ interface TimeRangeState {
    * Consumers with fromMs/toMs in their fetch deps refetch automatically.
    */
   refresh: () => void;
+}
+
+/** Build a Grafana TimeRange from millisecond timestamps (e.g. for SceneDataNode). */
+export function toTimeRange(fromMs: number, toMs: number): TimeRange {
+  const from = dateTime(fromMs);
+  const to = dateTime(toMs);
+  return { from, to, raw: { from, to } };
 }
 
 /**

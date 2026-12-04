@@ -8,6 +8,7 @@ import { FunnelStep, queryFunnel } from '../../api/productAnalytics';
 import { AnalyticsFilterBar, useAnalyticsGlobalFilters } from '../../components/analytics/AnalyticsFilterBar';
 import { AnalyticsEmptyState } from '../../components/analytics/AnalyticsEmptyState';
 import { AnalyticsPanelCard, AnalyticsWorkbench } from '../../components/analytics/AnalyticsWorkbench';
+import { AnalyticsTable } from '../../components/analytics/AnalyticsTable';
 import { PropPicker } from '../../components/analytics/PropPicker';
 import { SqlPreviewButton } from '../../components/analytics/SqlPreviewButton';
 import { StepBuilder } from '../../components/analytics/StepBuilder';
@@ -82,6 +83,39 @@ function FunnelsPage({ embedded = false }: { embedded?: boolean }) {
   const lastCount = stepStats[stepStats.length - 1]?.reached ?? 0;
   const overallPct = firstCount > 0 ? Math.round((lastCount / firstCount) * 1000) / 10 : 0;
 
+  const breakdownRows = useMemo(() => {
+    if (!breakdown || !data || data.columns.length < 3) {
+      return [];
+    }
+    const byBd = new Map<string, Map<number, number>>();
+    for (const row of data.rows) {
+      const lvl = Number(row[0]);
+      const users = Number(row[1] ?? 0);
+      const bd = String(row[2] ?? '') || '(empty)';
+      const m = byBd.get(bd) ?? new Map<number, number>();
+      m.set(lvl, (m.get(lvl) ?? 0) + users);
+      byBd.set(bd, m);
+    }
+    return [...byBd.entries()]
+      .map(([bd, levelMap]) => {
+        const counts = steps.map((_, idx) => {
+          const stepNum = idx + 1;
+          let sum = 0;
+          for (const [lvl, c] of levelMap.entries()) {
+            if (lvl >= stepNum) {
+              sum += c;
+            }
+          }
+          return sum;
+        });
+        const first = counts[0] ?? 0;
+        const last = counts[counts.length - 1] ?? 0;
+        const conv = first > 0 ? Math.round((last / first) * 1000) / 10 : 0;
+        return [bd, ...counts, `${conv}%`];
+      })
+      .sort((a, b) => Number(b[1] ?? 0) - Number(a[1] ?? 0));
+  }, [breakdown, data, steps]);
+
   const builder = (
     <Stack direction="column" gap={1.5}>
       <StepBuilder steps={steps} onChange={setSteps} layout="vertical" />
@@ -137,7 +171,9 @@ function FunnelsPage({ embedded = false }: { embedded?: boolean }) {
                       className={styles.fill}
                       style={{ width: `${Math.max(pctFirst, 2)}%` }}
                       onClick={() =>
-                        navigate(`${PLUGIN_BASE_URL}/${ROUTES.Analytics}?tab=persons&dropped_step=${st.stepNum}`)
+                        navigate(
+                          `${PLUGIN_BASE_URL}/${ROUTES.Analytics}?tab=persons&dropped_step=${st.stepNum}&event=${encodeURIComponent(st.event)}`
+                        )
                       }
                     >
                       {pctPrev}%
@@ -147,7 +183,9 @@ function FunnelsPage({ embedded = false }: { embedded?: boolean }) {
                         type="button"
                         className={styles.dropArea}
                         onClick={() =>
-                          navigate(`${PLUGIN_BASE_URL}/${ROUTES.Analytics}?tab=persons&dropped_step=${st.stepNum}`)
+                          navigate(
+                            `${PLUGIN_BASE_URL}/${ROUTES.Analytics}?tab=persons&dropped_step=${st.stepNum}&event=${encodeURIComponent(st.event)}`
+                          )
                         }
                       >
                         -{dropped.toLocaleString()} dropped
@@ -158,6 +196,23 @@ function FunnelsPage({ embedded = false }: { embedded?: boolean }) {
               );
             })}
           </div>
+          {breakdownRows.length > 0 && (
+            <div style={{ marginTop: 16 }}>
+              <AnalyticsTable
+                rows={breakdownRows}
+                columns={[
+                  { id: 'breakdown', label: breakdown, render: (r) => String(r[0] ?? '') },
+                  ...steps.map((s, idx) => ({
+                    id: `step_${idx}`,
+                    label: `${idx + 1}. ${s.event}`,
+                    render: (r: unknown[]) => Number(r[idx + 1] ?? 0).toLocaleString(),
+                  })),
+                  { id: 'conv', label: 'Conversion', render: (r) => String(r[steps.length + 1] ?? '0%') },
+                ]}
+                keyField={(r) => String(r[0] ?? '')}
+              />
+            </div>
+          )}
         </AnalyticsPanelCard>
       )}
     </>

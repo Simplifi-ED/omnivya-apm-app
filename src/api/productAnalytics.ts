@@ -150,10 +150,16 @@ export function getAnalyticsEventProps(name: string, fromMs: number, toMs: numbe
   return getAnalytics<AnalyticsTabularResponse>(`/events/${encodeURIComponent(name)}/props`, timeParams(fromMs, toMs));
 }
 
-export function searchPersons(q: string, fromMs: number, toMs: number): Promise<AnalyticsTabularResponse> {
+export function searchPersons(
+  q: string,
+  fromMs: number,
+  toMs: number,
+  event?: string
+): Promise<AnalyticsTabularResponse> {
   return getAnalytics<AnalyticsTabularResponse>('/persons', {
     ...timeParams(fromMs, toMs),
     ...(q ? { q } : {}),
+    ...(event ? { event } : {}),
   });
 }
 

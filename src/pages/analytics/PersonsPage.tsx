@@ -27,14 +27,15 @@ function PersonsPage({ embedded = false }: { embedded?: boolean }) {
 
   const initialQ = searchParams.get('q') ?? '';
   const droppedStep = searchParams.get('dropped_step');
+  const eventFilter = searchParams.get('event') ?? '';
   const [queryInput, setQueryInput] = useState(initialQ);
   const [selectedId, setSelectedId] = useState<string | null>(null);
 
   const canQuery = !capsLoading && analyticsCap?.available !== false;
 
   const { data, loading, error, refetch } = useFetch(
-    () => searchPersons(initialQ, fromMs, toMs),
-    [initialQ, fromMs, toMs],
+    () => searchPersons(initialQ, fromMs, toMs, eventFilter || undefined),
+    [initialQ, eventFilter, fromMs, toMs],
     { skip: !canQuery }
   );
 
@@ -72,14 +73,17 @@ function PersonsPage({ embedded = false }: { embedded?: boolean }) {
             Search
           </Button>
         </form>
-        {droppedStep && (
+        {(droppedStep || eventFilter) && (
           <span className={styles.contextPill}>
-            <span>Funnel step {droppedStep}</span>
+            <span>
+              {droppedStep ? `Funnel step ${droppedStep}` : 'Event'}
+              {eventFilter ? `: ${eventFilter}` : ''}
+            </span>
             <IconButton
               name="times"
               size="sm"
-              tooltip="Clear funnel step"
-              onClick={() => setUrlParams({ dropped_step: null }, { replace: true })}
+              tooltip="Clear funnel filter"
+              onClick={() => setUrlParams({ dropped_step: null, event: null }, { replace: true })}
             />
           </span>
         )}

@@ -25,9 +25,17 @@ export function AnalyticsEmptyState({ analyticsCap, message }: AnalyticsEmptySta
     );
   }
 
+  if (message) {
+    return (
+      <Alert severity="error" title="Failed to load analytics">
+        {message}
+      </Alert>
+    );
+  }
+
   return (
     <Alert severity="info" title="No events in range">
-      {message || 'No events found for the selected time range and filters.'}
+      No events found for the selected time range and filters.
     </Alert>
   );
 }

@@ -94,6 +94,12 @@ func TestRetentionAndPathsSQL(t *testing.T) {
 	if !strings.Contains(retSQL, "retention(") || !strings.Contains(retSQL, "AS p4") {
 		t.Fatalf("unexpected retention SQL: %s", retSQL)
 	}
+	if strings.Contains(retSQL, "minIf(") {
+		t.Fatalf("retention SQL must not nest minIf aggregate inside retention(): %s", retSQL)
+	}
+	if !strings.Contains(retSQL, "INNER JOIN") || !strings.Contains(retSQL, "e.event = 'user_signed_up' AND toStartOfWeek(e.ts) = c.cohort") {
+		t.Fatalf("expected cohort subquery join and startEvent anchor in retention SQL: %s", retSQL)
+	}
 
 	pathsSQL, err := PathsSQL(testAnalyticsCfg(), PathsRequest{
 		StartEvent: "page_viewed",
@@ -118,5 +124,29 @@ func TestEventSampleSQL_StripsPIIProps(t *testing.T) {
 	}
 	if !strings.Contains(sql, "mapFilter") || !strings.Contains(sql, "'email'") {
 		t.Fatalf("expected PII filter in %s", sql)
+	}
+}
+
+func TestFunnelSQL_BreakdownAndPersonsEventFilter(t *testing.T) {
+	now := time.Now().UTC()
+	sql, err := FunnelSQL(testAnalyticsCfg(), FunnelRequest{
+		Steps:     []FunnelStep{{Event: "user_signed_up"}, {Event: "feature_used"}},
+		Breakdown: "plan",
+		From:      now.Add(-24 * time.Hour),
+		To:        now,
+	})
+	if err != nil {
+		t.Fatalf("unexpected funnel breakdown error: %v", err)
+	}
+	if !strings.Contains(sql, "any(props['plan']) AS breakdown") || !strings.Contains(sql, "GROUP BY level, breakdown") {
+		t.Fatalf("expected breakdown in funnel SQL: %s", sql)
+	}
+
+	pSQL, err := PersonsSearchSQL(testAnalyticsCfg(), "", "feature_used", now.Add(-24*time.Hour), now)
+	if err != nil {
+		t.Fatalf("unexpected persons search error: %v", err)
+	}
+	if !strings.Contains(pSQL, "event = 'feature_used'") {
+		t.Fatalf("expected event filter in persons SQL: %s", pSQL)
 	}
 }
