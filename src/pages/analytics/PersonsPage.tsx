@@ -39,11 +39,13 @@ function PersonsPage({ embedded = false }: { embedded?: boolean }) {
     { skip: !canQuery }
   );
 
-  const { data: detailData, loading: detailLoading } = useFetch(
-    () => getPersonDetail(selectedId ?? '', fromMs, toMs),
-    [selectedId, fromMs, toMs],
-    { skip: !selectedId }
-  );
+  const {
+    data: detailData,
+    loading: detailLoading,
+    error: detailError,
+  } = useFetch(() => getPersonDetail(selectedId ?? '', fromMs, toMs), [selectedId, fromMs, toMs], {
+    skip: !selectedId,
+  });
 
   const selectedRow = useMemo(() => {
     if (!selectedId || !data) {
@@ -188,6 +190,10 @@ function PersonsPage({ embedded = false }: { embedded?: boolean }) {
             </div>
           )}
           {detailLoading && <PanelSkeleton height={200} />}
+          {!detailLoading && detailError && <AnalyticsEmptyState analyticsCap={analyticsCap} message={detailError} />}
+          {!detailLoading && !detailError && (!detailData || detailData.rows.length === 0) && (
+            <AnalyticsEmptyState analyticsCap={analyticsCap} />
+          )}
           {detailData && detailData.rows.length > 0 && (
             <AnalyticsTable
               rows={detailData.rows}
