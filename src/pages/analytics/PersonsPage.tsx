@@ -11,6 +11,7 @@ import { AnalyticsPanelCard } from '../../components/analytics/AnalyticsWorkbenc
 import { SqlPreviewButton } from '../../components/analytics/SqlPreviewButton';
 import { PanelSkeleton } from '../../components/Skeleton';
 import { AnalyticsTable } from '../../components/analytics/AnalyticsTable';
+import { formatEventTimestamp, truncateId } from '../../components/analytics/analyticsFormatters';
 import { PLUGIN_BASE_URL } from '../../constants';
 import { useCapabilities, getAnalytics } from '../../utils/capabilities';
 import { useFetch } from '../../utils/useFetch';
@@ -124,8 +125,30 @@ function PersonsPage({ embedded = false }: { embedded?: boolean }) {
                   );
                 },
               },
-              { id: 'first_seen', label: 'First seen', render: (row: unknown[]) => String(row[1] ?? '') },
-              { id: 'last_seen', label: 'Last seen', render: (row: unknown[]) => String(row[2] ?? '') },
+              {
+                id: 'first_seen',
+                label: 'First seen',
+                render: (row: unknown[]) => {
+                  const ts = formatEventTimestamp(row[1]);
+                  return (
+                    <span className={styles.nowrap} title={ts.title}>
+                      {ts.label}
+                    </span>
+                  );
+                },
+              },
+              {
+                id: 'last_seen',
+                label: 'Last seen',
+                render: (row: unknown[]) => {
+                  const ts = formatEventTimestamp(row[2]);
+                  return (
+                    <span className={styles.nowrap} title={ts.title}>
+                      {ts.label}
+                    </span>
+                  );
+                },
+              },
               {
                 id: 'events',
                 label: 'Events',
@@ -179,13 +202,17 @@ function PersonsPage({ embedded = false }: { embedded?: boolean }) {
                 <Text variant="bodySmall" color="secondary">
                   First seen
                 </Text>
-                <div className={styles.metaValue}>{String(selectedRow[1] ?? '')}</div>
+                <div className={styles.metaValue} title={formatEventTimestamp(selectedRow[1]).title}>
+                  {formatEventTimestamp(selectedRow[1]).label}
+                </div>
               </div>
               <div>
                 <Text variant="bodySmall" color="secondary">
                   Last seen
                 </Text>
-                <div className={styles.metaValue}>{String(selectedRow[2] ?? '')}</div>
+                <div className={styles.metaValue} title={formatEventTimestamp(selectedRow[2]).title}>
+                  {formatEventTimestamp(selectedRow[2]).label}
+                </div>
               </div>
             </div>
           )}
@@ -199,8 +226,27 @@ function PersonsPage({ embedded = false }: { embedded?: boolean }) {
               rows={detailData.rows}
               columns={detailData.columns.map((col, idx) => ({
                 id: col,
-                label: col,
-                render: (r: unknown[]) => String(r[idx] ?? ''),
+                label: col === 'ts' ? 'Time' : col,
+                render: (r: unknown[]) => {
+                  const val = r[idx];
+                  if (col === 'ts') {
+                    const ts = formatEventTimestamp(val);
+                    return (
+                      <span className={styles.nowrap} title={ts.title}>
+                        {ts.label}
+                      </span>
+                    );
+                  }
+                  if (col === 'resolved_id' || col === 'anon_id' || col === 'session_id') {
+                    const id = truncateId(val);
+                    return (
+                      <code className={styles.nowrap} title={id.full}>
+                        {id.short}
+                      </code>
+                    );
+                  }
+                  return String(val ?? '');
+                },
               }))}
               keyField={(r: unknown[], idx: number) => `${String(r[0])}-${idx}`}
             />
@@ -254,6 +300,10 @@ const getStyles = (theme: GrafanaTheme2) => ({
     }
   `,
   num: css`
+    font-variant-numeric: tabular-nums;
+  `,
+  nowrap: css`
+    white-space: nowrap;
     font-variant-numeric: tabular-nums;
   `,
   metaGrid: css`
