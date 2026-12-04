@@ -39,6 +39,7 @@ jest.mock('../../utils/capabilities', () => ({
 }));
 
 jest.mock('../../utils/timeRange', () => ({
+  ...jest.requireActual('../../utils/timeRange'),
   useTimeRange: () => ({ from: 'now-30d', to: 'now', fromMs: 1000, toMs: 2000, refresh: jest.fn() }),
 }));
 
@@ -55,5 +56,10 @@ describe('RetentionPage', () => {
 
     fireEvent.click(screen.getByText('Curve'));
     expect(screen.queryByText('45%')).not.toBeInTheDocument();
+
+    const { SceneDataNode } = jest.requireMock('@grafana/scenes');
+    const lastCall = SceneDataNode.mock.calls.at(-1)?.[0];
+    expect(lastCall?.data?.timeRange?.from?.valueOf()).toBe(1000);
+    expect(lastCall?.data?.timeRange?.to?.valueOf()).toBe(2000);
   });
 });

@@ -15,7 +15,7 @@ import { PanelSkeleton } from '../../components/Skeleton';
 import { AnalyticsTable } from '../../components/analytics/AnalyticsTable';
 import { useCapabilities, getAnalytics } from '../../utils/capabilities';
 import { useFetch } from '../../utils/useFetch';
-import { useTimeRange } from '../../utils/timeRange';
+import { toTimeRange, useTimeRange } from '../../utils/timeRange';
 
 const INTERVAL_OPTIONS = [
   { label: 'Hour', value: 'hour' },
@@ -121,7 +121,7 @@ function TrendsPage({ embedded = false }: { embedded?: boolean }) {
       data: {
         state: LoadingState.Done,
         series: frames,
-        timeRange: undefined as any,
+        timeRange: toTimeRange(fromMs, toMs),
       },
     });
     const panelBuilder = viewMode === 'bar' ? PanelBuilders.barchart() : PanelBuilders.timeseries();
@@ -136,7 +136,7 @@ function TrendsPage({ embedded = false }: { embedded?: boolean }) {
         ],
       }),
     });
-  }, [data, primaryEvent, viewMode]);
+  }, [data, primaryEvent, viewMode, fromMs, toMs]);
 
   const updateSeries = (idx: number, patch: Partial<TrendSeriesSpec>) => {
     setSeriesSpecs((prev) => prev.map((s, i) => (i === idx ? { ...s, ...patch } : s)));

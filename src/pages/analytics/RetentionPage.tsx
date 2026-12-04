@@ -13,7 +13,7 @@ import { SqlPreviewButton } from '../../components/analytics/SqlPreviewButton';
 import { PanelSkeleton } from '../../components/Skeleton';
 import { useCapabilities, getAnalytics } from '../../utils/capabilities';
 import { useFetch } from '../../utils/useFetch';
-import { useTimeRange } from '../../utils/timeRange';
+import { toTimeRange, useTimeRange } from '../../utils/timeRange';
 
 const PERIOD_OPTIONS = [
   { label: 'Day', value: 'day' },
@@ -93,7 +93,7 @@ function RetentionPage({ embedded = false }: { embedded?: boolean }) {
       data: {
         state: LoadingState.Done,
         series: [frame],
-        timeRange: undefined as any,
+        timeRange: toTimeRange(fromMs, toMs),
       },
     });
     return new EmbeddedScene({
@@ -107,7 +107,7 @@ function RetentionPage({ embedded = false }: { embedded?: boolean }) {
         ],
       }),
     });
-  }, [data, displayMode, startEvent, returnEvent]);
+  }, [data, displayMode, startEvent, returnEvent, fromMs, toMs]);
 
   const builder = (
     <Stack direction="column" gap={1.5}>

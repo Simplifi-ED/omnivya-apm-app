@@ -26,6 +26,10 @@ export function formatFetchError(error: unknown): string {
       if (typeof msg === 'string' && msg.trim()) {
         return msg.trim();
       }
+      const errMsg = (data as { error?: unknown }).error;
+      if (typeof errMsg === 'string' && errMsg.trim()) {
+        return errMsg.trim();
+      }
     }
     const message = (error as { message?: unknown }).message;
     if (typeof message === 'string' && message.trim()) {

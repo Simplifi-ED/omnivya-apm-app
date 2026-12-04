@@ -281,9 +281,16 @@ func FunnelSQL(cfg AnalyticsTableCfg, req FunnelRequest) (string, error) {
 	if winSec <= 0 {
 		winSec = 14 * 24 * 3600
 	}
-	maxSec := int64(max(cfg.MaxWindowDays, 90)) * 24 * 3600
-	if winSec > maxSec {
+	if maxSec := int64(max(cfg.MaxWindowDays, 90)) * 24 * 3600; winSec > maxSec {
 		return "", fmt.Errorf("%w: conversion window exceeds maxWindowDays", ErrInvalidAnalyticsParam)
+	}
+	if req.Breakdown != "" {
+		if err := ValidateAnalyticsIdent(req.Breakdown); err != nil {
+			return "", err
+		}
+		if PIIDenylistProps[req.Breakdown] && cfg.PIIMode == "drop" {
+			return "", fmt.Errorf("%w: breakdown property %q is blocked by PII policy", ErrInvalidAnalyticsParam, req.Breakdown)
+		}
 	}
 
 	tbl, err := cfg.qualifiedEventsTable()
@@ -319,6 +326,14 @@ func FunnelSQL(cfg AnalyticsTableCfg, req FunnelRequest) (string, error) {
 	baseConds = append(baseConds, fmt.Sprintf("event IN (%s)", strings.Join(stepEvents, ", ")))
 	where := strings.Join(baseConds, " AND ")
 
+	if req.Breakdown != "" {
+		bdExpr := propSelectExpr(req.Breakdown, cfg.PIIMode)
+		return fmt.Sprintf(
+			"SELECT level, count() AS users, breakdown FROM (SELECT distinct_id, any(%s) AS breakdown, windowFunnel(%d, %s)(toDateTime(ts), %s) AS level FROM %s WHERE %s GROUP BY distinct_id) GROUP BY level, breakdown ORDER BY level ASC, users DESC LIMIT 500",
+			bdExpr, winSec, mode, strings.Join(stepConds, ", "), tbl, where,
+		), nil
+	}
+
 	return fmt.Sprintf(
 		"SELECT level, count() AS users FROM (SELECT distinct_id, windowFunnel(%d, %s)(toDateTime(ts), %s) AS level FROM %s WHERE %s GROUP BY distinct_id) GROUP BY level ORDER BY level ASC LIMIT 100",
 		winSec, mode, strings.Join(stepConds, ", "), tbl, where,
@@ -353,12 +368,12 @@ func RetentionSQL(cfg AnalyticsTableCfg, req RetentionRequest) (string, error) {
 	if period == "" {
 		period = "week"
 	}
-	var truncFn, diffUnit string
+	var truncFn, eTruncFn, diffUnit string
 	switch period {
 	case "day":
-		truncFn, diffUnit = "toStartOfDay(ts)", "day"
+		truncFn, eTruncFn, diffUnit = "toStartOfDay(ts)", "toStartOfDay(e.ts)", "day"
 	case "week":
-		truncFn, diffUnit = "toStartOfWeek(ts)", "week"
+		truncFn, eTruncFn, diffUnit = "toStartOfWeek(ts)", "toStartOfWeek(e.ts)", "week"
 	default:
 		return "", fmt.Errorf("%w: unsupported retention period %q", ErrInvalidAnalyticsParam, period)
 	}
@@ -380,23 +395,30 @@ func RetentionSQL(cfg AnalyticsTableCfg, req RetentionRequest) (string, error) {
 	}
 	startQ := queries.QuoteClickHouseString(req.StartEvent)
 	retQ := queries.QuoteClickHouseString(req.ReturnEvent)
-	baseConds = append(baseConds, fmt.Sprintf("event IN (%s, %s)", startQ, retQ))
-	where := strings.Join(baseConds, " AND ")
 
-	retConds := []string{fmt.Sprintf("event = %s AND %s = cohort", retQ, truncFn)}
+	cohortConds := append([]string{}, baseConds...)
+	cohortConds = append(cohortConds, fmt.Sprintf("event = %s", startQ))
+	cohortWhere := strings.Join(cohortConds, " AND ")
+
+	eventConds := append([]string{}, baseConds...)
+	eventConds = append(eventConds, fmt.Sprintf("e.event IN (%s, %s)", startQ, retQ))
+	eventWhere := strings.Join(eventConds, " AND ")
+
+	// Compute each user's cohort in a subquery before retention() so ClickHouse does not
+	// see an aggregate alias (minIf(...) AS cohort) nested inside retention(...).
+	retConds := []string{fmt.Sprintf("e.event = %s AND %s = c.cohort", startQ, eTruncFn)}
 	countCols := make([]string, 0, size+1)
 	countCols = append(countCols, "countIf(r[1] = 1) AS p0")
 	for i := 1; i <= size; i++ {
-		retConds = append(retConds, fmt.Sprintf("event = %s AND dateDiff(%s, cohort, %s) = %d", retQ, queries.QuoteClickHouseString(diffUnit), truncFn, i))
+		retConds = append(retConds, fmt.Sprintf("e.event = %s AND dateDiff(%s, c.cohort, %s) = %d", retQ, queries.QuoteClickHouseString(diffUnit), eTruncFn, i))
 		countCols = append(countCols, fmt.Sprintf("countIf(r[%d] = 1) AS p%d", i+1, i))
 	}
 
 	return fmt.Sprintf(
-		"SELECT cohort, count() AS cohort_size, %s FROM (SELECT distinct_id, minIf(%s, event = %s) AS cohort, retention(%s) AS r FROM %s WHERE %s GROUP BY distinct_id HAVING cohort > toDateTime(0)) GROUP BY cohort ORDER BY cohort DESC LIMIT 100",
+		"SELECT cohort, count() AS cohort_size, %s FROM (SELECT e.distinct_id, c.cohort AS cohort, retention(%s) AS r FROM %s AS e INNER JOIN (SELECT distinct_id, min(%s) AS cohort FROM %s WHERE %s GROUP BY distinct_id) AS c ON e.distinct_id = c.distinct_id WHERE %s GROUP BY e.distinct_id, c.cohort) GROUP BY cohort ORDER BY cohort DESC LIMIT 100",
 		strings.Join(countCols, ", "),
-		truncFn, startQ,
 		strings.Join(retConds, ", "),
-		tbl, where,
+		tbl, truncFn, tbl, cohortWhere, eventWhere,
 	), nil
 }
 
@@ -539,8 +561,13 @@ func EventPropsSQL(cfg AnalyticsTableCfg, eventName string, from, to time.Time) 
 	), nil
 }
 
-// PersonsSearchSQL searches persons by distinct_id or anon_id.
-func PersonsSearchSQL(cfg AnalyticsTableCfg, query string, from, to time.Time) (string, error) {
+// PersonsSearchSQL searches persons by distinct_id or anon_id, optionally filtered by event.
+func PersonsSearchSQL(cfg AnalyticsTableCfg, query, eventName string, from, to time.Time) (string, error) {
+	if eventName != "" {
+		if err := ValidateRegisteredEvent(eventName); err != nil {
+			return "", err
+		}
+	}
 	tbl, err := cfg.qualifiedEventsTable()
 	if err != nil {
 		return "", err
@@ -548,6 +575,9 @@ func PersonsSearchSQL(cfg AnalyticsTableCfg, query string, from, to time.Time) (
 	conds, err := eventsBaseWhere(from, to, "", "", nil, cfg.PIIMode)
 	if err != nil {
 		return "", err
+	}
+	if eventName != "" {
+		conds = append(conds, fmt.Sprintf("event = %s", queries.QuoteClickHouseString(eventName)))
 	}
 	if qStr := strings.TrimSpace(query); qStr != "" {
 		pat := queries.QuoteClickHouseString(qStr)

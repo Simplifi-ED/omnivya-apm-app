@@ -282,14 +282,15 @@ func (a *App) handleAnalyticsPersons(w http.ResponseWriter, req *http.Request) {
 		return
 	}
 	q := strings.TrimSpace(req.URL.Query().Get("q"))
+	eventName := strings.TrimSpace(req.URL.Query().Get("event"))
 	from, to := parseTimeRange(req)
 
-	sql, err := chquery.PersonsSearchSQL(a.analyticsTableCfg(), q, from, to)
+	sql, err := chquery.PersonsSearchSQL(a.analyticsTableCfg(), q, eventName, from, to)
 	if err != nil {
 		handleAnalyticsBuildError(w, err)
 		return
 	}
-	a.executeAnalyticsSQL(w, req, "persons", q, sql, from, to, 100)
+	a.executeAnalyticsSQL(w, req, "persons", q+"|"+eventName, sql, from, to, 100)
 }
 
 func (a *App) handleAnalyticsPersonDetail(w http.ResponseWriter, req *http.Request) {
