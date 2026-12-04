@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.36.4](https://github.com/Simplifi-ED/omnivya-apm-app/compare/omnivya-apm-app-v0.36.3...omnivya-apm-app-v0.36.4) (2026-12-04)
+
+
+### Bug Fixes
+
+* **analytics:** render empty and error states inside event and person drawers ([#50](https://github.com/Simplifi-ED/omnivya-apm-app/issues/50)) ([d2462cf](https://github.com/Simplifi-ED/omnivya-apm-app/commit/d2462cf2bf5198332124050b116aec06d5812f1c))
+
 ## [0.36.3](https://github.com/Simplifi-ED/omnivya-apm-app/compare/omnivya-apm-app-v0.36.2...omnivya-apm-app-v0.36.3) (2026-12-04)
 
 
