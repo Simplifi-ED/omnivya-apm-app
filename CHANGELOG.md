@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.36.2](https://github.com/Simplifi-ED/omnivya-apm-app/compare/omnivya-apm-app-v0.36.1...omnivya-apm-app-v0.36.2) (2026-12-04)
+
+
+### Bug Fixes
+
+* **analytics:** fix retention SQL, chart timeRange, funnel breakdown, and person filter ([#45](https://github.com/Simplifi-ED/omnivya-apm-app/issues/45)) ([f4f1113](https://github.com/Simplifi-ED/omnivya-apm-app/commit/f4f11131d056fcc2e56723801f3c31b73d8d29ee))
+
 ## [0.36.1](https://github.com/Simplifi-ED/omnivya-apm-app/compare/omnivya-apm-app-v0.36.0...omnivya-apm-app-v0.36.1) (2026-12-03)
 
 
