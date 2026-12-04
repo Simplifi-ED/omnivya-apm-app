@@ -1272,7 +1272,7 @@ paths:
         "400": { description: Invalid body. }
         "500": { description: Fetching or saving plugin settings failed. }
 
-  /analytics/trends:
+  /insights/trends:
     post:
       tags: [experimental]
       summary: Query product analytics event trends.
@@ -1280,7 +1280,7 @@ paths:
         "200": { description: Tabular trend series. }
         "400": { description: Invalid parameters. }
         "422": { description: Unknown event name. }
-  /analytics/funnel:
+  /insights/funnel:
     post:
       tags: [experimental]
       summary: Query product analytics conversion funnel.
@@ -1288,7 +1288,7 @@ paths:
         "200": { description: Funnel step counts. }
         "400": { description: Invalid parameters. }
         "422": { description: Unknown event name. }
-  /analytics/retention:
+  /insights/retention:
     post:
       tags: [experimental]
       summary: Query product analytics cohort retention.
@@ -1296,7 +1296,7 @@ paths:
         "200": { description: Cohort retention matrix. }
         "400": { description: Invalid parameters. }
         "422": { description: Unknown event name. }
-  /analytics/paths:
+  /insights/paths:
     post:
       tags: [experimental]
       summary: Query top user event paths.
@@ -1304,33 +1304,33 @@ paths:
         "200": { description: Top paths with user counts. }
         "400": { description: Invalid parameters. }
         "422": { description: Unknown event name. }
-  /analytics/events:
+  /insights/events:
     get:
       tags: [experimental]
       summary: List observed product analytics events.
       responses:
         "200": { description: Event summary list. }
-  /analytics/events/{name}/sample:
+  /insights/events/{name}/sample:
     get:
       tags: [experimental]
       summary: Fetch recent sample rows for an event.
       responses:
         "200": { description: Sample event rows. }
         "422": { description: Unknown event name. }
-  /analytics/events/{name}/props:
+  /insights/events/{name}/props:
     get:
       tags: [experimental]
       summary: Fetch top property keys and values for an event.
       responses:
         "200": { description: Property keys and top values. }
         "422": { description: Unknown event name. }
-  /analytics/persons:
+  /insights/persons:
     get:
       tags: [experimental]
       summary: Search persons by distinct_id or anon_id.
       responses:
         "200": { description: Matching persons. }
-  /analytics/persons/{id}:
+  /insights/persons/{id}:
     get:
       tags: [experimental]
       summary: Fetch person event timeline and linked sessions.

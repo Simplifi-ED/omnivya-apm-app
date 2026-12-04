@@ -23,7 +23,7 @@ func TestAnalyticsTrends_RejectsUnknownEventWith422(t *testing.T) {
 	app.registerRoutes(mux)
 
 	body := []byte(`{"series":[{"event":"nonexistent_event","math":"total"}]}`)
-	req := httptest.NewRequest(http.MethodPost, "/analytics/trends", bytes.NewReader(body))
+	req := httptest.NewRequest(http.MethodPost, "/insights/trends", bytes.NewReader(body))
 	rec := httptest.NewRecorder()
 	mux.ServeHTTP(rec, req)
 
@@ -38,7 +38,7 @@ func TestAnalyticsFunnel_RejectsTooFewStepsWith400(t *testing.T) {
 	app.registerRoutes(mux)
 
 	body := []byte(`{"steps":[{"event":"page_viewed"}]}`)
-	req := httptest.NewRequest(http.MethodPost, "/analytics/funnel", bytes.NewReader(body))
+	req := httptest.NewRequest(http.MethodPost, "/insights/funnel", bytes.NewReader(body))
 	rec := httptest.NewRecorder()
 	mux.ServeHTTP(rec, req)
 
@@ -52,7 +52,7 @@ func TestAnalyticsEvents_Returns503WithoutClickHouse(t *testing.T) {
 	mux := http.NewServeMux()
 	app.registerRoutes(mux)
 
-	req := httptest.NewRequest(http.MethodGet, "/analytics/events", nil)
+	req := httptest.NewRequest(http.MethodGet, "/insights/events", nil)
 	rec := httptest.NewRecorder()
 	mux.ServeHTTP(rec, req)
 

@@ -24,12 +24,12 @@ describe('productAnalytics API client', () => {
     expect(mockFetch).toHaveBeenCalledWith(
       expect.objectContaining({
         method: 'POST',
-        url: '/api/plugins/omnivya-apm-app/resources/analytics/trends?from=1700000000&to=1700086400',
+        url: '/api/plugins/omnivya-apm-app/resources/insights/trends?from=1700000000&to=1700086400',
       })
     );
   });
 
-  it('posts funnel query to /analytics/funnel', async () => {
+  it('posts funnel query to /insights/funnel', async () => {
     await queryFunnel(1000, 2000, {
       steps: [{ event: 'user_signed_up' }, { event: 'feature_used' }],
       windowSeconds: 86400,
@@ -38,7 +38,7 @@ describe('productAnalytics API client', () => {
     expect(mockFetch).toHaveBeenCalledWith(
       expect.objectContaining({
         method: 'POST',
-        url: '/api/plugins/omnivya-apm-app/resources/analytics/funnel?from=1&to=2',
+        url: '/api/plugins/omnivya-apm-app/resources/insights/funnel?from=1&to=2',
       })
     );
   });
@@ -48,7 +48,7 @@ describe('productAnalytics API client', () => {
     expect(mockFetch).toHaveBeenCalledWith(
       expect.objectContaining({
         method: 'GET',
-        url: '/api/plugins/omnivya-apm-app/resources/analytics/events?environment=prod&platform=web',
+        url: '/api/plugins/omnivya-apm-app/resources/insights/events?environment=prod&platform=web',
       })
     );
 
@@ -56,7 +56,7 @@ describe('productAnalytics API client', () => {
     expect(mockFetch).toHaveBeenCalledWith(
       expect.objectContaining({
         method: 'GET',
-        url: '/api/plugins/omnivya-apm-app/resources/analytics/events',
+        url: '/api/plugins/omnivya-apm-app/resources/insights/events',
       })
     );
 
@@ -64,7 +64,7 @@ describe('productAnalytics API client', () => {
     expect(mockFetch).toHaveBeenCalledWith(
       expect.objectContaining({
         method: 'GET',
-        url: '/api/plugins/omnivya-apm-app/resources/analytics/persons?from=1&to=2&q=user-123',
+        url: '/api/plugins/omnivya-apm-app/resources/insights/persons?from=1&to=2&q=user-123',
       })
     );
   });

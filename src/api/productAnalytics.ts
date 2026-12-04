@@ -2,7 +2,7 @@ import { getBackendSrv } from '@grafana/runtime';
 import { lastValueFrom } from 'rxjs';
 import pluginJson from '../plugin.json';
 
-const BASE_URL = `/api/plugins/${pluginJson.id}/resources/analytics`;
+const BASE_URL = `/api/plugins/${pluginJson.id}/resources/insights`;
 
 export type AnalyticsPlatform = '' | 'web' | 'server';
 
