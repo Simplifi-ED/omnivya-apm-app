@@ -80,7 +80,6 @@ jest.mock('./tabs/OverviewTab', () => ({ OverviewTab: () => <div data-testid="ov
 jest.mock('./tabs/IssuesTab', () => ({ IssuesTab: () => <div data-testid="issues-tab" /> }));
 jest.mock('./tabs/AlertsTab', () => ({ AlertsTab: () => <div data-testid="alerts-tab" /> }));
 jest.mock('./tabs/BackendTab', () => ({ BackendTab: () => <div data-testid="backend-tab" /> }));
-jest.mock('./tabs/FrontendTab', () => ({ FrontendTab: () => <div data-testid="frontend-tab" /> }));
 jest.mock('./tabs/DependenciesTab', () => ({ DependenciesTab: () => <div data-testid="dependencies-tab" /> }));
 jest.mock('./tabs/TracesTab', () => ({ TracesTab: () => <div data-testid="traces-tab" /> }));
 jest.mock('./tabs/LogsTab', () => ({
@@ -93,7 +92,12 @@ jest.mock('./tabs/ProfilingTab', () => ({ ProfilingTab: () => <div data-testid="
 
 function LocationSpy() {
   const location = useLocation();
-  return <div data-testid="location-search">{location.search}</div>;
+  return (
+    <>
+      <div data-testid="location-pathname">{location.pathname}</div>
+      <div data-testid="location-search">{location.search}</div>
+    </>
+  );
 }
 
 function renderPage(initialEntries: string[] = ['/services/team-a/my-svc']) {
@@ -109,6 +113,7 @@ function renderPage(initialEntries: string[] = ['/services/team-a/my-svc']) {
             </>
           }
         />
+        <Route path="/a/omnivya-apm-app/frontend/:namespace/:service" element={<LocationSpy />} />
       </Routes>
     </MemoryRouter>
   );
@@ -273,5 +278,23 @@ describe('ServiceOverview Profiling tab (letter J / Pyroscope)', () => {
     expect(screen.getByText('Pyroscope not configured')).toBeInTheDocument();
     const params = new URLSearchParams(screen.getByTestId('location-search').textContent ?? '');
     expect(params.get('tab')).toBe('profiling');
+  });
+
+  it('does not render a Frontend tab on ServiceOverview', () => {
+    (capabilitiesUtils.useCapabilities as jest.Mock).mockReturnValue({ caps: baseCaps, loading: false });
+    renderPage();
+
+    expect(screen.queryByRole('tab', { name: 'Frontend' })).not.toBeInTheDocument();
+  });
+
+  it('redirects legacy ?tab=frontend deep links to /frontend/:namespace/:service', () => {
+    (capabilitiesUtils.useCapabilities as jest.Mock).mockReturnValue({ caps: baseCaps, loading: false });
+    renderPage(['/services/team-a/my-svc?tab=frontend&exceptionHash=abc123&environment=prod']);
+
+    expect(screen.getByTestId('location-pathname').textContent).toBe('/a/omnivya-apm-app/frontend/team-a/my-svc');
+    const params = new URLSearchParams(screen.getByTestId('location-search').textContent ?? '');
+    expect(params.get('tab')).toBe('errors');
+    expect(params.get('exceptionHash')).toBe('abc123');
+    expect(params.get('environment')).toBe('prod');
   });
 });

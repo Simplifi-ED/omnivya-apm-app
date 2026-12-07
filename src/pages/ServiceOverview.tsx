@@ -1,7 +1,7 @@
-import React, { useCallback, useMemo, useState } from 'react';
-import { useParams, useSearchParams } from 'react-router-dom';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import { Navigate, useParams, useSearchParams } from 'react-router-dom';
 import { PluginPage, getAppEvents, locationService } from '@grafana/runtime';
-import { useStyles2, Tab, TabsBar, Combobox, Alert, Dropdown, Menu, IconButton } from '@grafana/ui';
+import { useStyles2, Tab, TabsBar, Combobox, Alert, Dropdown, Menu, IconButton, LinkButton } from '@grafana/ui';
 import { AppEvents, GrafanaTheme2, PageLayoutType } from '@grafana/data';
 import { useUrlString } from '../utils/useUrlState';
 import { css } from '@emotion/css';
@@ -22,7 +22,8 @@ import { useCapabilities, getMetricNames, getPyroscope } from '../utils/capabili
 import { useAppNavigate, sanitizeParam } from '../utils/navigation';
 import { hasAlertRoutingContext } from '../utils/alertRouting';
 import { useServiceData } from '../utils/useServiceData';
-import { getAlertTemplate, buildAlertRuleUrl } from '../api/client';
+import { getAlertTemplate, buildAlertRuleUrl, getFrontendMetrics } from '../api/client';
+import { PLUGIN_BASE_URL } from '../constants';
 import { buildServiceScene } from './buildServiceScene';
 import { buildClickStackServiceScene } from './buildClickStackServiceScene';
 import { OverviewTab } from './tabs/OverviewTab';
@@ -32,7 +33,6 @@ import { LogsTab } from './tabs/LogsTab';
 import { DependenciesTab } from './tabs/DependenciesTab';
 import { AlertsTab } from './tabs/AlertsTab';
 import { BackendTab } from './tabs/BackendTab';
-import { FrontendTab } from './tabs/FrontendTab';
 import { DatabaseTab } from './tabs/DatabaseTab';
 import { ProfilingTab } from './tabs/ProfilingTab';
 import { typographyFontSize } from '../utils/themeTypography';
@@ -43,22 +43,12 @@ import { useFrozenWhileHidden } from '../utils/useFrozenWhileHidden';
 // `tab=runtime` remain bookmarked/linked and resolve to `backend` forever
 // (see the alias mapping below and url-contract.md).
 type TabId =
-  | 'overview'
-  | 'issues'
-  | 'alerts'
-  | 'backend'
-  | 'frontend'
-  | 'database'
-  | 'dependencies'
-  | 'traces'
-  | 'logs'
-  | 'profiling';
+  'overview' | 'issues' | 'alerts' | 'backend' | 'database' | 'dependencies' | 'traces' | 'logs' | 'profiling';
 const VALID_TABS: TabId[] = [
   'overview',
   'issues',
   'alerts',
   'backend',
-  'frontend',
   'database',
   'dependencies',
   'traces',
@@ -326,6 +316,44 @@ function ServiceOverviewInner({ namespace, service }: { namespace: string; servi
     }
   }, [namespace, service, envFilter]);
 
+  const [hasFrontend, setHasFrontend] = useState(false);
+  useEffect(() => {
+    let cancelled = false;
+    getFrontendMetrics(namespace, service, envFilter || undefined)
+      .then((res) => {
+        if (!cancelled) {
+          setHasFrontend(Boolean(res?.available));
+        }
+      })
+      .catch(() => {
+        if (!cancelled) {
+          setHasFrontend(false);
+        }
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [namespace, service, envFilter]);
+
+  // Legacy URL migration: ?tab=frontend now lives at /frontend/:namespace/:service.
+  if (tabParam === 'frontend') {
+    const nextParams = new URLSearchParams(searchParams);
+    nextParams.delete('tab');
+    if (nextParams.has('exceptionHash') || nextParams.has('issueId')) {
+      nextParams.set('tab', 'errors');
+    } else if (nextParams.has('sessionId')) {
+      nextParams.set('tab', 'sessions');
+    }
+    const qs = nextParams.toString();
+    const nsSeg = encodeURIComponent(namespace || '_');
+    return (
+      <Navigate
+        to={`${PLUGIN_BASE_URL}/frontend/${nsSeg}/${encodeURIComponent(service)}${qs ? `?${qs}` : ''}`}
+        replace
+      />
+    );
+  }
+
   // Service detail pages always use Canvas layout (no plugin-level header)
   return (
     <PluginPage layout={PageLayoutType.Canvas}>
@@ -344,6 +372,16 @@ function ServiceOverviewInner({ namespace, service }: { namespace: string; servi
               {framework ? <FrameworkBadge framework={framework} /> : null}
               <OwnershipCard data={ownership ?? null} loading={ownershipLoading} compact />
               <ScorecardBadge namespace={namespace} service={service} environment={envFilter || undefined} />
+              {hasFrontend && (
+                <LinkButton
+                  href={`${PLUGIN_BASE_URL}/frontend/${encodeURIComponent(namespace || '_')}/${encodeURIComponent(service)}${envFilter ? `?environment=${encodeURIComponent(envFilter)}` : ''}`}
+                  size="sm"
+                  variant="secondary"
+                  icon="monitor"
+                >
+                  Frontend Observability
+                </LinkButton>
+              )}
             </>
           }
           controls={
@@ -430,7 +468,6 @@ function ServiceOverviewInner({ namespace, service }: { namespace: string; servi
           )}
           <Tab label="Alerts" active={activeTab === 'alerts'} onChangeTab={() => setActiveTab('alerts')} />
           <Tab label="Backend" active={activeTab === 'backend'} onChangeTab={() => setActiveTab('backend')} />
-          <Tab label="Frontend" active={activeTab === 'frontend'} onChangeTab={() => setActiveTab('frontend')} />
           <Tab label="Database" active={activeTab === 'database'} onChangeTab={() => setActiveTab('database')} />
           {caps?.serviceGraph?.detected !== false && (
             <Tab
@@ -543,19 +580,6 @@ function ServiceOverviewInner({ namespace, service }: { namespace: string; servi
                   toMs={backendToMs}
                   environment={envFilter || undefined}
                   onViewTraces={onViewTraces}
-                />
-              </ErrorBoundary>
-            </div>
-          )}
-
-          {visitedTabs.has('frontend') && (
-            <div style={{ display: activeTab === 'frontend' ? undefined : 'none' }}>
-              <ErrorBoundary label="Frontend tab" resetKeys={[namespace, service, activeTab]}>
-                <FrontendTab
-                  service={service}
-                  namespace={namespace}
-                  environment={envFilter}
-                  active={activeTab === 'frontend'}
                 />
               </ErrorBoundary>
             </div>

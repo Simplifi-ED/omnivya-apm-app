@@ -7,6 +7,7 @@ export type { FrontendCapabilities } from './capabilities';
 export type { FrontendSceneContext } from './scene-context';
 export {
   buildInsightsSection,
+  buildPageLoadsAndErrorsSection,
   buildTrendsSection,
   buildPerPageSection,
   buildErrorsSection,

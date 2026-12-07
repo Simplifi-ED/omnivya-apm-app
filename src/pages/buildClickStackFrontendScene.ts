@@ -7,7 +7,11 @@ import {
   SceneTimeRange,
   behaviors,
 } from '@grafana/scenes';
-import { DashboardCursorSync } from '@grafana/schema';
+import { DashboardCursorSync, GraphDrawStyle, GraphThresholdsStyleMode, ThresholdsMode } from '@grafana/schema';
+import React from 'react';
+import { LinkButton } from '@grafana/ui';
+import { buildExploreUrl } from '../utils/explore';
+import { VITAL_THRESHOLDS } from './tabs/frontend/constants';
 import {
   browserBreakdownSql,
   browserEventsTopSql,
@@ -18,7 +22,6 @@ import {
   longtaskP75Sql,
   measurementsVolumeSql,
   pageLoadVitalsSql,
-  perPageSql,
   ratingDistributionSql,
 } from './tabs/frontend/queries/clickstack-builders';
 
@@ -48,8 +51,8 @@ export interface BuildClickStackFrontendSceneParams {
 }
 
 /**
- * HyperDX / ClickStack Frontend tab — vitals trends, volume, exceptions,
- * CWV rating pie, browser + per-page tables (no Faro/Prom required).
+ * HyperDX / ClickStack Frontend Overview scene — Page Loads & Errors bar chart,
+ * 3-up Web Vitals p75 trends, and Browser Breakdown.
  */
 export function buildClickStackFrontendScene({
   service,
@@ -63,63 +66,164 @@ export function buildClickStackFrontendScene({
   }
   const env = environment || '';
 
-  const trendsRow = new SceneFlexLayout({
+  const pageLoadsSql = measurementsVolumeSql(service, env);
+  const errorsSql = jsExceptionsSql(service, env);
+  const pageLoadsErrorsQ = new SceneQueryRunner({
+    datasource: { uid: clickHouseUid, type: CH_DS_TYPE },
+    queries: [
+      { refId: 'A', rawSql: pageLoadsSql, format: 0, queryType: 'sql' } as never,
+      { refId: 'B', rawSql: errorsSql, format: 0, queryType: 'sql' } as never,
+    ],
+  });
+  const pageLoadsErrorsExplore = buildExploreUrl({
+    datasourceUid: clickHouseUid,
+    queries: [
+      { refId: 'A', rawSql: pageLoadsSql, format: 0, queryType: 'sql' },
+      { refId: 'B', rawSql: errorsSql, format: 0, queryType: 'sql' },
+    ],
+  });
+
+  const pageLoadsErrorsRow = new SceneFlexLayout({
     direction: 'row',
     children: [
       new SceneFlexItem({
-        minHeight: 260,
+        minHeight: 220,
         body: PanelBuilders.timeseries()
-          .setTitle('Page Load Vitals')
-          .setDescription('P75 LCP, FCP, and TTFB from HyperDX webvitals spans')
-          .setData(chQuery(clickHouseUid, pageLoadVitalsSql(service, env)))
-          .setUnit('ms')
-          .build(),
-      }),
-      new SceneFlexItem({
-        minHeight: 260,
-        body: PanelBuilders.timeseries()
-          .setTitle('Interactivity (INP)')
-          .setDescription('P75 Interaction to Next Paint')
-          .setData(chQuery(clickHouseUid, interactivitySql(service, env)))
-          .setUnit('ms')
-          .build(),
-      }),
-      new SceneFlexItem({
-        minHeight: 260,
-        body: PanelBuilders.timeseries()
-          .setTitle('Layout Stability (CLS)')
-          .setDescription('P75 Cumulative Layout Shift')
-          .setData(chQuery(clickHouseUid, layoutStabilitySql(service, env)))
+          .setTitle('Page Loads & Errors')
+          .setDescription('Page load measurements and JavaScript exceptions over time')
+          .setData(pageLoadsErrorsQ)
+          .setUnit('short')
+          .setCustomFieldConfig('drawStyle', GraphDrawStyle.Bars)
+          .setCustomFieldConfig('fillOpacity', 85)
+          .setOverrides((b) => {
+            b.matchFieldsWithName('measurements')
+              .overrideDisplayName('Page Loads')
+              .overrideColor({ mode: 'fixed', fixedColor: 'blue' });
+            b.matchFieldsWithName('exceptions')
+              .overrideDisplayName('JS Errors')
+              .overrideColor({ mode: 'fixed', fixedColor: 'red' });
+          })
+          .setHeaderActions(
+            React.createElement(
+              LinkButton,
+              {
+                href: pageLoadsErrorsExplore,
+                size: 'sm',
+                variant: 'secondary',
+                icon: 'compass',
+                'aria-label': 'Explore Page Loads & Errors',
+              },
+              'Explore'
+            )
+          )
           .build(),
       }),
     ],
   });
 
-  const trafficRow = new SceneFlexLayout({
+  const pageLoadVitalsSqlStr = pageLoadVitalsSql(service, env);
+  const inpSqlStr = interactivitySql(service, env);
+  const clsSqlStr = layoutStabilitySql(service, env);
+
+  const trendsRow = new SceneFlexLayout({
     direction: 'row',
     children: [
       new SceneFlexItem({
-        minHeight: 220,
+        minHeight: 240,
         body: PanelBuilders.timeseries()
-          .setTitle('Web Vitals Measurements')
-          .setDescription('Count of webvitals spans over time')
-          .setData(chQuery(clickHouseUid, measurementsVolumeSql(service, env)))
-          .setUnit('short')
-          .setCustomFieldConfig('fillOpacity', 15)
+          .setTitle('Page Load (TTFB, FCP, LCP) - p75')
+          .setDescription('P75 LCP, FCP, and TTFB from HyperDX webvitals spans')
+          .setData(chQuery(clickHouseUid, pageLoadVitalsSqlStr))
+          .setUnit('ms')
+          .setHeaderActions(
+            React.createElement(
+              LinkButton,
+              {
+                href: buildExploreUrl({
+                  datasourceUid: clickHouseUid,
+                  queries: [{ refId: 'A', rawSql: pageLoadVitalsSqlStr, format: 0, queryType: 'sql' }],
+                }),
+                size: 'sm',
+                variant: 'secondary',
+                icon: 'compass',
+                'aria-label': 'Explore Page Load Vitals',
+              },
+              'Explore'
+            )
+          )
           .build(),
       }),
       new SceneFlexItem({
-        minHeight: 220,
+        minHeight: 240,
         body: PanelBuilders.timeseries()
-          .setTitle('JavaScript Exceptions')
-          .setDescription('Browser error / unhandledrejection spans')
-          .setData(chQuery(clickHouseUid, jsExceptionsSql(service, env)))
-          .setUnit('short')
-          .setCustomFieldConfig('fillOpacity', 15)
+          .setTitle('Cumulative Layout Shift (CLS) - p75')
+          .setDescription('P75 Cumulative Layout Shift')
+          .setData(chQuery(clickHouseUid, clsSqlStr))
+          .setUnit('none')
+          .setDecimals(3)
+          .setCustomFieldConfig('thresholdsStyle', { mode: GraphThresholdsStyleMode.Area })
+          .setThresholds({ mode: ThresholdsMode.Absolute, steps: VITAL_THRESHOLDS.cls })
+          .setHeaderActions(
+            React.createElement(
+              LinkButton,
+              {
+                href: buildExploreUrl({
+                  datasourceUid: clickHouseUid,
+                  queries: [{ refId: 'A', rawSql: clsSqlStr, format: 0, queryType: 'sql' }],
+                }),
+                size: 'sm',
+                variant: 'secondary',
+                icon: 'compass',
+                'aria-label': 'Explore CLS',
+              },
+              'Explore'
+            )
+          )
           .build(),
       }),
       new SceneFlexItem({
-        minHeight: 220,
+        minHeight: 240,
+        body: PanelBuilders.timeseries()
+          .setTitle('Input Response time (INP) - p75')
+          .setDescription('P75 Interaction to Next Paint')
+          .setData(chQuery(clickHouseUid, inpSqlStr))
+          .setUnit('ms')
+          .setCustomFieldConfig('thresholdsStyle', { mode: GraphThresholdsStyleMode.Area })
+          .setThresholds({ mode: ThresholdsMode.Absolute, steps: VITAL_THRESHOLDS.inp })
+          .setHeaderActions(
+            React.createElement(
+              LinkButton,
+              {
+                href: buildExploreUrl({
+                  datasourceUid: clickHouseUid,
+                  queries: [{ refId: 'A', rawSql: inpSqlStr, format: 0, queryType: 'sql' }],
+                }),
+                size: 'sm',
+                variant: 'secondary',
+                icon: 'compass',
+                'aria-label': 'Explore INP',
+              },
+              'Explore'
+            )
+          )
+          .build(),
+      }),
+    ],
+  });
+
+  const browserRow = new SceneFlexLayout({
+    direction: 'row',
+    children: [
+      new SceneFlexItem({
+        minHeight: 260,
+        body: PanelBuilders.table()
+          .setTitle('Browser Breakdown')
+          .setDescription('Avg vitals by browser (UA joined via rum.sessionId)')
+          .setData(chQuery(clickHouseUid, browserBreakdownSql(service, env), 1))
+          .build(),
+      }),
+      new SceneFlexItem({
+        minHeight: 260,
         width: '30%',
         body: PanelBuilders.piechart()
           .setTitle('Web Vitals Rating Distribution')
@@ -130,29 +234,36 @@ export function buildClickStackFrontendScene({
     ],
   });
 
-  const tablesRow = new SceneFlexLayout({
-    direction: 'row',
-    children: [
-      new SceneFlexItem({
-        minHeight: 280,
-        body: PanelBuilders.table()
-          .setTitle('Browser Breakdown')
-          .setDescription('Avg vitals by browser (UA joined via rum.sessionId)')
-          .setData(chQuery(clickHouseUid, browserBreakdownSql(service, env), 1))
-          .build(),
-      }),
-      new SceneFlexItem({
-        minHeight: 280,
-        body: PanelBuilders.table()
-          .setTitle('Per-page Vitals')
-          .setDescription('P75 vitals by URL path')
-          .setData(chQuery(clickHouseUid, perPageSql(service, env), 1))
-          .build(),
-      }),
-    ],
+  return new EmbeddedScene({
+    $timeRange: new SceneTimeRange({ from, to }),
+    $behaviors: [new behaviors.CursorSync({ sync: DashboardCursorSync.Crosshair })],
+    controls: [],
+    body: new SceneFlexLayout({
+      direction: 'column',
+      children: [
+        new SceneFlexItem({ body: pageLoadsErrorsRow }),
+        new SceneFlexItem({ body: trendsRow }),
+        new SceneFlexItem({ body: browserRow }),
+      ],
+    }),
   });
+}
 
-  // Frontend measurements/events beyond Overview CWV charts (deferred follow-on).
+/**
+ * ClickStack User Actions scene — Browser Events volume, Long Tasks P75, and Top Browser Events.
+ */
+export function buildClickStackUserActionsScene({
+  service,
+  environment = '',
+  from,
+  to,
+  clickHouseUid,
+}: BuildClickStackFrontendSceneParams): EmbeddedScene | null {
+  if (!service || !clickHouseUid) {
+    return null;
+  }
+  const env = environment || '';
+
   const eventsRow = new SceneFlexLayout({
     direction: 'row',
     children: [
@@ -192,12 +303,7 @@ export function buildClickStackFrontendScene({
     controls: [],
     body: new SceneFlexLayout({
       direction: 'column',
-      children: [
-        new SceneFlexItem({ body: trendsRow }),
-        new SceneFlexItem({ body: trafficRow }),
-        new SceneFlexItem({ body: tablesRow }),
-        new SceneFlexItem({ body: eventsRow }),
-      ],
+      children: [new SceneFlexItem({ body: eventsRow })],
     }),
   });
 }

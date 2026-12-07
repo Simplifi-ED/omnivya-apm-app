@@ -1113,6 +1113,24 @@ func serviceDeepLink(namespace, service, env, tab, fingerprint, hash string) str
 	if ns == "" {
 		ns = "_"
 	}
+	if tab == "frontend" {
+		link := fmt.Sprintf("%s/frontend/%s/%s", pluginBasePath, url.PathEscape(ns), url.PathEscape(service))
+		params := url.Values{}
+		if env != "" {
+			params.Set("environment", env)
+		}
+		if fingerprint != "" {
+			params.Set("tab", "errors")
+			params.Set("issueId", fingerprint)
+		} else if hash != "" {
+			params.Set("tab", "errors")
+			params.Set("exceptionHash", hash)
+		}
+		if enc := params.Encode(); enc != "" {
+			link += "?" + unescapeAlertTemplateAction.Replace(enc)
+		}
+		return link
+	}
 	link := fmt.Sprintf("%s/services/%s/%s", pluginBasePath, url.PathEscape(ns), url.PathEscape(service))
 
 	params := url.Values{}

@@ -266,3 +266,40 @@ GROUP BY page
 ORDER BY samples DESC
 LIMIT 50`.trim();
 }
+
+/** Per-page JS exception counts in ClickHouse. */
+export function perPageErrorsSql(service: string, environment = ''): string {
+  const where = clickStackFrontendWhere(service, environment);
+  return `
+SELECT
+  path(SpanAttributes['location.href']) AS page,
+  count() AS errors
+FROM \`default\`.\`otel_traces\`
+WHERE ${where}
+  AND (SpanName IN ('unhandledrejection', 'error', 'exception')
+       OR startsWith(SpanName, 'error.'))
+  AND SpanAttributes['location.href'] != ''
+  AND $__timeFilter(Timestamp)
+GROUP BY page`.trim();
+}
+
+/** Time-bucketed p75 vitals per route for inline sparklines in PagePerformanceTable. */
+export function perPageSeriesSql(service: string, environment = ''): string {
+  const where = clickStackFrontendWhere(service, environment);
+  return `
+SELECT
+  $__timeInterval(Timestamp) AS time,
+  path(SpanAttributes['location.href']) AS page,
+  quantileIf(0.75)(toFloat64OrZero(SpanAttributes['ttfb']), SpanAttributes['ttfb'] != '') AS ttfb,
+  quantileIf(0.75)(toFloat64OrZero(SpanAttributes['fcp']), SpanAttributes['fcp'] != '') AS fcp,
+  quantileIf(0.75)(toFloat64OrZero(SpanAttributes['lcp']), SpanAttributes['lcp'] != '') AS lcp,
+  quantileIf(0.75)(toFloat64OrZero(SpanAttributes['cls']), SpanAttributes['cls'] != '') AS cls,
+  quantileIf(0.75)(toFloat64OrZero(SpanAttributes['inp']), SpanAttributes['inp'] != '') AS inp
+FROM \`default\`.\`otel_traces\`
+WHERE ${where}
+  AND SpanName = 'webvitals'
+  AND SpanAttributes['location.href'] != ''
+  AND $__timeFilter(Timestamp)
+GROUP BY time, page
+ORDER BY time`.trim();
+}

@@ -94,6 +94,21 @@ export function lokiVitalByPageExpr(
   return `topk(20, quantile_over_time(0.75, ${pipeline} ${labelFormat} | unwrap ${vital} ${window}) by (${pageLabel}))`;
 }
 
+/** Range time-series of p75 vital grouped by page URL for inline sparklines. */
+export function lokiVitalByPageSeriesExpr(
+  service: string,
+  vital: string,
+  pageLabel: string,
+  stepWindow = '[5m]',
+  browserFilter = BROWSER_FILTER,
+  clusterOpts?: LokiClusterOpts
+): string {
+  const fl = otel.faroLoki;
+  const pipeline = lokiVitalPipeline(service, vital, `${pageLabel}, ${fl.pageId}`, browserFilter, clusterOpts);
+  const labelFormat = `| label_format ${pageLabel}="{{if .${fl.pageId}}}{{.${fl.pageId}}}{{else}}{{.${pageLabel}}}{{end}}"`;
+  return `topk(20, quantile_over_time(0.75, ${pipeline} ${labelFormat} | unwrap ${vital} ${stepWindow}) by (${pageLabel}))`;
+}
+
 /**
  * Base pipeline for web-vitals attribution breakdowns.
  *
