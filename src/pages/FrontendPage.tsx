@@ -1,5 +1,5 @@
-import React, { useEffect, useMemo, useState } from 'react';
-import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
+import React, { useMemo, useState } from 'react';
+import { Navigate, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { getBackendSrv, PluginPage } from '@grafana/runtime';
 import { lastValueFrom } from 'rxjs';
 import { Alert, Combobox, Stack, Tab, TabContent, TabsBar, Text, useStyles2 } from '@grafana/ui';
@@ -96,16 +96,6 @@ function FrontendPage() {
     return list;
   }, [services, service, namespace]);
 
-  useEffect(() => {
-    if (!service && !servicesLoading && frontendApps.length > 0) {
-      const first = frontendApps[0];
-      const nsSeg = encodeURIComponent(first.namespace || '_');
-      const svcSeg = encodeURIComponent(first.name);
-      const qs = searchParams.toString();
-      navigate(`${PLUGIN_BASE_URL}/frontend/${nsSeg}/${svcSeg}${qs ? `?${qs}` : ''}`, { replace: true });
-    }
-  }, [service, servicesLoading, frontendApps, navigate, searchParams]);
-
   const rawTab = searchParams.get('tab') as FrontendTabId | null;
   const activeTab: FrontendTabId = rawTab && VALID_TABS.has(rawTab) ? rawTab : 'overview';
   const envFilter = sanitizeParam(searchParams.get('environment') ?? '');
@@ -143,6 +133,14 @@ function FrontendPage() {
     );
   };
 
+  if (!service && !servicesLoading && frontendApps.length > 0) {
+    const first = frontendApps[0];
+    const nsSeg = encodeURIComponent(first.namespace || '_');
+    const svcSeg = encodeURIComponent(first.name);
+    const qs = searchParams.toString();
+    return <Navigate to={`${PLUGIN_BASE_URL}/frontend/${nsSeg}/${svcSeg}${qs ? `?${qs}` : ''}`} replace />;
+  }
+
   return (
     <PluginPage layout={PageLayoutType.Canvas}>
       <Stack direction="column" gap={2}>
@@ -165,10 +163,12 @@ function FrontendPage() {
           <HeaderTimeControls />
         </div>
 
-        {!service && servicesLoading ? (
-          <PanelSkeleton height={280} />
-        ) : !service && frontendApps.length === 0 ? (
-          <FrontendSetupEmptyState />
+        {!service ? (
+          servicesLoading ? (
+            <PanelSkeleton height={280} />
+          ) : (
+            <FrontendSetupEmptyState />
+          )
         ) : (
           <FrontendAppBody
             key={`${namespace}/${service}`}

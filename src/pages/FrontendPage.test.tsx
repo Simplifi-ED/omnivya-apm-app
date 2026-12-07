@@ -111,6 +111,19 @@ describe('FrontendPage', () => {
     await waitFor(() => expect(screen.getByText('No frontend applications detected')).toBeInTheDocument());
   });
 
+  it('redirects /frontend to the first hasFrontend app without calling service-scoped APIs with empty service', async () => {
+    renderFrontend('/frontend');
+    await waitFor(() => expect(screen.getByTestId('frontend-kpi-strip')).toBeInTheDocument());
+    expect(apiClient.getFrontendMetrics).not.toHaveBeenCalledWith('', '', expect.anything());
+    expect(apiClient.getFrontendSessions).not.toHaveBeenCalledWith(
+      '',
+      '',
+      expect.anything(),
+      expect.anything(),
+      expect.anything()
+    );
+  });
+
   it('renders KPI strip and switches across sub-tabs', async () => {
     renderFrontend('/frontend/team-a/storefront');
 
