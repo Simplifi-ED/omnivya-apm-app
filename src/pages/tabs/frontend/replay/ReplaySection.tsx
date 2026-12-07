@@ -21,20 +21,41 @@ export interface ReplaySectionProps extends ReplayQueryOptions {
   autoLoad?: boolean;
 }
 
+function cleanReplayError(raw: string): string {
+  if (raw.includes('context deadline exceeded')) {
+    return 'Session replay timed out while reading chunks from ClickHouse. Try narrowing the time range.';
+  }
+  const jsonStart = raw.indexOf('{');
+  if (jsonStart >= 0) {
+    try {
+      const parsed = JSON.parse(raw.slice(jsonStart)) as { results?: Record<string, { error?: string }> };
+      const firstErr = Object.values(parsed.results ?? {}).find((r) => typeof r?.error === 'string')?.error;
+      if (firstErr) {
+        return firstErr.includes('context deadline exceeded')
+          ? 'Session replay timed out while reading chunks from ClickHouse. Try narrowing the time range.'
+          : firstErr;
+      }
+    } catch {
+      // Fall back to trimmed raw message.
+    }
+  }
+  return raw.length > 220 ? `${raw.slice(0, 220)}…` : raw;
+}
+
 function extractErrorMessage(err: unknown): string {
   if (err instanceof Error && err.message) {
-    return err.message;
+    return cleanReplayError(err.message);
   }
   if (err && typeof err === 'object') {
     const e = err as { data?: { error?: unknown; message?: unknown }; statusText?: unknown };
     if (typeof e.data?.error === 'string' && e.data.error) {
-      return e.data.error;
+      return cleanReplayError(e.data.error);
     }
     if (typeof e.data?.message === 'string' && e.data.message) {
-      return e.data.message;
+      return cleanReplayError(e.data.message);
     }
     if (typeof e.statusText === 'string' && e.statusText) {
-      return e.statusText;
+      return cleanReplayError(e.statusText);
     }
   }
   return 'Failed to load replay data.';

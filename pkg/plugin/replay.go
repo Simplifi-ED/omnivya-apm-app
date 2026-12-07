@@ -20,6 +20,10 @@ const (
 
 	// maxReplayListSessions caps the recordings discovery list.
 	maxReplayListSessions = 50
+
+	// replayBatchSize bounds how many Body-heavy rows each ClickHouse query decodes
+	// so large FullSnapshot payloads do not hit the datasource read deadline.
+	replayBatchSize = 200
 )
 
 // SessionRecordingSummary is one session that has HyperDX replay rows.
@@ -288,7 +292,39 @@ func (a *App) querySessionReplay(ctx context.Context, ch *queries.ClickHouseClie
 		return SessionReplayResponse{}, err
 	}
 	where := buildReplayWhere(service, env, sessionID)
-	sql := fmt.Sprintf(`
+
+	// Narrow wide windows to the session's actual [min, max] timestamps without reading Body.
+	if to.Sub(from) > 2*time.Hour {
+		boundsSQL := fmt.Sprintf(`
+SELECT
+  toUnixTimestamp64Milli(min(Timestamp)) AS first_ms,
+  toUnixTimestamp64Milli(max(Timestamp)) AS last_ms
+FROM %s
+WHERE %s
+  AND Timestamp >= fromUnixTimestamp64Milli(%d)
+  AND Timestamp <= fromUnixTimestamp64Milli(%d)`, table, where, from.UnixMilli(), to.UnixMilli())
+		if bRes, bErr := ch.Query(ctx, boundsSQL, queries.ClickHouseQueryOptions{
+			From:                 from,
+			To:                   to,
+			SkipLimitEnforcement: true,
+		}); bErr == nil && bRes.RowCount() > 0 {
+			bRow := bRes.Maps()[0]
+			firstMs := parseReplayInt64(bRow["first_ms"])
+			lastMs := parseReplayInt64(bRow["last_ms"])
+			if firstMs > 0 && lastMs >= firstMs {
+				from = time.UnixMilli(firstMs).Add(-time.Minute)
+				to = time.UnixMilli(lastMs).Add(time.Minute)
+			}
+		}
+	}
+
+	rows := make([]ReplayChunkRow, 0, replayBatchSize)
+	for offset := 0; offset < maxReplayQueryRows; offset += replayBatchSize {
+		limit := replayBatchSize
+		if offset+limit > maxReplayQueryRows {
+			limit = maxReplayQueryRows - offset
+		}
+		sql := fmt.Sprintf(`
 SELECT
   toUnixTimestamp64Milli(Timestamp) AS ts_ms,
   Body AS body,
@@ -304,28 +340,30 @@ ORDER BY
   Timestamp ASC,
   toUInt32OrZero(LogAttributes['rr-web.event']) ASC,
   toUInt32OrZero(LogAttributes['rr-web.chunk']) ASC
-LIMIT %d`, table, where, from.UnixMilli(), to.UnixMilli(), maxReplayQueryRows)
+LIMIT %d OFFSET %d`, table, where, from.UnixMilli(), to.UnixMilli(), limit, offset)
 
-	res, err := ch.Query(ctx, sql, queries.ClickHouseQueryOptions{
-		From:             from,
-		To:               to,
-		Limit:            maxReplayQueryRows,
-		MaxResponseBytes: 64 << 20, // 64 MiB covers 50 MiB assembled replay + JSON envelope
-	})
-	if err != nil {
-		return SessionReplayResponse{}, err
-	}
-
-	rows := make([]ReplayChunkRow, 0, res.RowCount())
-	for _, m := range res.Maps() {
-		rows = append(rows, ReplayChunkRow{
-			Body:        anyToString(m["body"]),
-			EventID:     parseReplayInt(m["event_id"]),
-			Chunk:       parseReplayInt(m["chunk"]),
-			TotalChunks: parseReplayInt(m["total_chunks"]),
-			Offset:      parseReplayInt(m["offset"]),
-			TimestampMs: parseReplayInt64(m["ts_ms"]),
+		res, qErr := ch.Query(ctx, sql, queries.ClickHouseQueryOptions{
+			From:             from,
+			To:               to,
+			Limit:            limit,
+			MaxResponseBytes: 64 << 20, // 64 MiB covers assembled replay chunks
 		})
+		if qErr != nil {
+			return SessionReplayResponse{}, qErr
+		}
+		for _, m := range res.Maps() {
+			rows = append(rows, ReplayChunkRow{
+				Body:        anyToString(m["body"]),
+				EventID:     parseReplayInt(m["event_id"]),
+				Chunk:       parseReplayInt(m["chunk"]),
+				TotalChunks: parseReplayInt(m["total_chunks"]),
+				Offset:      parseReplayInt(m["offset"]),
+				TimestampMs: parseReplayInt64(m["ts_ms"]),
+			})
+		}
+		if res.RowCount() < limit {
+			break
+		}
 	}
 
 	truncated := len(rows) >= maxReplayQueryRows

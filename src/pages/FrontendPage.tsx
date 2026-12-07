@@ -386,9 +386,11 @@ function FrontendAppBody({
         ))}
       </TabsBar>
 
-      <div className={styles.filterStrip}>
-        <FrontendFilterBar environments={environments} />
-      </div>
+      {!(activeTab === 'sessions' && sessionIdParam) && (
+        <div className={styles.filterStrip}>
+          <FrontendFilterBar environments={environments} />
+        </div>
+      )}
 
       <TabContent className={styles.content}>
         <ErrorBoundary label={`Frontend ${activeTab}`} resetKeys={[namespace, service, activeTab]}>
