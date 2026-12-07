@@ -124,7 +124,11 @@ func TestHandleSessionReplay_ReassemblesChunks(t *testing.T) {
 	mid := len(full) / 2
 	srv := mockReplayCHServer(t, func(rawSQL string) ([]string, [][]any, string) {
 		if !strings.Contains(rawSQL, "Body AS body") {
-			t.Fatalf("expected event fetch SQL, got %s", rawSQL)
+			return []string{"ts_ms"}, [][]any{
+				{float64(1990)},
+				{float64(2000)},
+				{float64(2000)},
+			}, ""
 		}
 		return []string{"ts_ms", "body", "event_id", "chunk", "total_chunks", "offset"}, [][]any{
 			{float64(1990), `{"type":4,"data":{"href":"https://example.test/"},"timestamp":1990}`, "1", "1", "1", "1"},
@@ -153,13 +157,12 @@ func TestHandleSessionReplay_ReassemblesChunks(t *testing.T) {
 	}
 }
 
-func TestHandleSessionReplay_RejectsWideRange(t *testing.T) {
+func TestHandleSessionReplay_RejectsInvertedRange(t *testing.T) {
 	app := &App{chClient: queries.NewClickHouseClient("http://example.invalid", "", "ch")}
 	mux := http.NewServeMux()
 	app.registerRoutes(mux)
-	from := time.Now().Add(-8 * 24 * time.Hour).Unix()
-	to := time.Now().Unix()
-	req := httptest.NewRequest(http.MethodGet, "/services/_/svc/frontend/sessions/s1/replay?from="+itoa64(from)+"&to="+itoa64(to), nil)
+	now := time.Now().Unix()
+	req := httptest.NewRequest(http.MethodGet, "/services/_/svc/frontend/sessions/s1/replay?from="+itoa64(now)+"&to="+itoa64(now-60), nil)
 	rr := httptest.NewRecorder()
 	mux.ServeHTTP(rr, req)
 	if rr.Code != http.StatusBadRequest {

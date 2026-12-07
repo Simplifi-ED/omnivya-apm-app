@@ -23,7 +23,7 @@ const (
 
 	// replayBatchSize bounds how many Body-heavy rows each ClickHouse query decodes
 	// so large FullSnapshot payloads do not hit the datasource read deadline.
-	replayBatchSize = 200
+	replayBatchSize = 25
 )
 
 // SessionRecordingSummary is one session that has HyperDX replay rows.
@@ -293,37 +293,58 @@ func (a *App) querySessionReplay(ctx context.Context, ch *queries.ClickHouseClie
 	}
 	where := buildReplayWhere(service, env, sessionID)
 
-	// Narrow wide windows to the session's actual [min, max] timestamps without reading Body.
-	if to.Sub(from) > 2*time.Hour {
-		boundsSQL := fmt.Sprintf(`
-SELECT
-  toUnixTimestamp64Milli(min(Timestamp)) AS first_ms,
-  toUnixTimestamp64Milli(max(Timestamp)) AS last_ms
+	// Step 1: Fetch lightweight timestamp index without reading Body (columnar scan, fast).
+	indexSQL := fmt.Sprintf(`
+SELECT toUnixTimestamp64Milli(Timestamp) AS ts_ms
 FROM %s
 WHERE %s
   AND Timestamp >= fromUnixTimestamp64Milli(%d)
-  AND Timestamp <= fromUnixTimestamp64Milli(%d)`, table, where, from.UnixMilli(), to.UnixMilli())
-		if bRes, bErr := ch.Query(ctx, boundsSQL, queries.ClickHouseQueryOptions{
-			From:                 from,
-			To:                   to,
-			SkipLimitEnforcement: true,
-		}); bErr == nil && bRes.RowCount() > 0 {
-			bRow := bRes.Maps()[0]
-			firstMs := parseReplayInt64(bRow["first_ms"])
-			lastMs := parseReplayInt64(bRow["last_ms"])
-			if firstMs > 0 && lastMs >= firstMs {
-				from = time.UnixMilli(firstMs).Add(-time.Minute)
-				to = time.UnixMilli(lastMs).Add(time.Minute)
-			}
-		}
+  AND Timestamp <= fromUnixTimestamp64Milli(%d)
+ORDER BY Timestamp ASC
+LIMIT %d`, table, where, from.UnixMilli(), to.UnixMilli(), maxReplayQueryRows)
+
+	idxRes, err := ch.Query(ctx, indexSQL, queries.ClickHouseQueryOptions{
+		From:  from,
+		To:    to,
+		Limit: maxReplayQueryRows,
+	})
+	if err != nil {
+		return SessionReplayResponse{}, err
+	}
+	if idxRes.RowCount() == 0 {
+		return SessionReplayResponse{Events: []any{}, Mode: "recording", ChunkCount: 0}, nil
 	}
 
-	rows := make([]ReplayChunkRow, 0, replayBatchSize)
-	for offset := 0; offset < maxReplayQueryRows; offset += replayBatchSize {
-		limit := replayBatchSize
-		if offset+limit > maxReplayQueryRows {
-			limit = maxReplayQueryRows - offset
+	tsList := make([]int64, 0, idxRes.RowCount())
+	for _, m := range idxRes.Maps() {
+		ts := parseReplayInt64(m["ts_ms"])
+		if ts > 0 {
+			tsList = append(tsList, ts)
 		}
+	}
+	if len(tsList) == 0 {
+		return SessionReplayResponse{Events: []any{}, Mode: "recording", ChunkCount: 0}, nil
+	}
+
+	// Step 2: Fetch Body in small timestamp-bounded slices (no ORDER BY on Body, no OFFSET).
+	rows := make([]ReplayChunkRow, 0, len(tsList))
+	i := 0
+	for i < len(tsList) {
+		sliceStart := tsList[i]
+		endIdx := i + replayBatchSize - 1
+		if endIdx >= len(tsList) {
+			endIdx = len(tsList) - 1
+		}
+		sliceEnd := tsList[endIdx]
+		// Extend past any duplicate timestamps at the boundary so the next slice starts strictly after sliceEnd.
+		for endIdx+1 < len(tsList) && tsList[endIdx+1] == sliceEnd {
+			endIdx++
+		}
+		batchLimit := endIdx - i + 1
+		if batchLimit < replayBatchSize {
+			batchLimit = replayBatchSize
+		}
+
 		sql := fmt.Sprintf(`
 SELECT
   toUnixTimestamp64Milli(Timestamp) AS ts_ms,
@@ -336,16 +357,12 @@ FROM %s
 WHERE %s
   AND Timestamp >= fromUnixTimestamp64Milli(%d)
   AND Timestamp <= fromUnixTimestamp64Milli(%d)
-ORDER BY
-  Timestamp ASC,
-  toUInt32OrZero(LogAttributes['rr-web.event']) ASC,
-  toUInt32OrZero(LogAttributes['rr-web.chunk']) ASC
-LIMIT %d OFFSET %d`, table, where, from.UnixMilli(), to.UnixMilli(), limit, offset)
+LIMIT %d`, table, where, sliceStart, sliceEnd, batchLimit)
 
 		res, qErr := ch.Query(ctx, sql, queries.ClickHouseQueryOptions{
-			From:             from,
-			To:               to,
-			Limit:            limit,
+			From:             time.UnixMilli(sliceStart).Add(-time.Second),
+			To:               time.UnixMilli(sliceEnd).Add(time.Second),
+			Limit:            batchLimit,
 			MaxResponseBytes: 64 << 20, // 64 MiB covers assembled replay chunks
 		})
 		if qErr != nil {
@@ -361,9 +378,7 @@ LIMIT %d OFFSET %d`, table, where, from.UnixMilli(), to.UnixMilli(), limit, offs
 				TimestampMs: parseReplayInt64(m["ts_ms"]),
 			})
 		}
-		if res.RowCount() < limit {
-			break
-		}
+		i = endIdx + 1
 	}
 
 	truncated := len(rows) >= maxReplayQueryRows
