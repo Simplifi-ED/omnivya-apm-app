@@ -1,6 +1,6 @@
 import { of, throwError } from 'rxjs';
 import { gzipSync, strToU8 } from 'fflate';
-import { fetchReplay, probeReplay, decodeReplayChunk, ReplayEventWithTime } from './fetchReplay';
+import { buildReplayTimeWindow, fetchReplay, probeReplay, decodeReplayChunk, ReplayEventWithTime } from './fetchReplay';
 
 const mockFetch = jest.fn();
 
@@ -156,5 +156,27 @@ describe('probeReplay (ClickHouse backend)', () => {
   it('surfaces backend fetch failures', async () => {
     mockFetch.mockReturnValue(throwError(() => new Error('network down')));
     await expect(probeReplay(baseOpts)).rejects.toThrow(/network down/);
+  });
+});
+
+describe('buildReplayTimeWindow', () => {
+  const HOUR = 3600_000;
+
+  it('pads short ranges by 1h on both sides', () => {
+    const win = buildReplayTimeWindow(10 * HOUR, 16 * HOUR);
+    expect(win).toEqual({ fromMs: 9 * HOUR, toMs: 17 * HOUR });
+  });
+
+  it('keeps 24h ranges under the backend 24h cap', () => {
+    const win = buildReplayTimeWindow(0, 24 * HOUR);
+    expect(win.toMs - win.fromMs).toBeLessThan(24 * HOUR);
+  });
+
+  it('anchors wide ranges around exceptionTsMs within 24h', () => {
+    const exTs = 3 * 24 * HOUR;
+    const win = buildReplayTimeWindow(0, 7 * 24 * HOUR, exTs);
+    expect(win.toMs - win.fromMs).toBeLessThan(24 * HOUR);
+    expect(win.fromMs).toBeLessThan(exTs);
+    expect(win.toMs).toBeGreaterThan(exTs);
   });
 });
