@@ -5,6 +5,7 @@ import { GrafanaTheme2, PageLayoutType } from '@grafana/data';
 import { css } from '@emotion/css';
 import { useSearchParams } from 'react-router-dom';
 import { ErrorBoundary } from '../../components/ErrorBoundary';
+import { HeaderTimeControls } from '../../components/HeaderTimeControls';
 import { AnalyticsFilterBar } from '../../components/analytics/AnalyticsFilterBar';
 import { useUrlParams } from '../../utils/useUrlState';
 import TrendsPage from './TrendsPage';
@@ -50,7 +51,7 @@ export function AnalyticsPage({ defaultTab = 'trends' }: { defaultTab?: Analytic
           <Text element="h2" variant="h2">
             Analytics
           </Text>
-          <AnalyticsFilterBar />
+          <HeaderTimeControls />
         </div>
 
         <TabsBar>
@@ -64,6 +65,10 @@ export function AnalyticsPage({ defaultTab = 'trends' }: { defaultTab?: Analytic
             />
           ))}
         </TabsBar>
+
+        <div className={styles.filterStrip}>
+          <AnalyticsFilterBar showTimeControls={false} />
+        </div>
 
         <TabContent className={styles.content}>
           <ErrorBoundary label={`Analytics ${activeTab}`} resetKeys={[activeTab]}>
@@ -87,6 +92,9 @@ const getStyles = (theme: GrafanaTheme2) => ({
     justify-content: space-between;
     flex-wrap: wrap;
     gap: ${theme.spacing(1.5)};
+  `,
+  filterStrip: css`
+    padding: ${theme.spacing(0.5, 0)};
   `,
   content: css`
     padding-top: ${theme.spacing(0.5)};

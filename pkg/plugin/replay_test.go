@@ -157,7 +157,7 @@ func TestHandleSessionReplay_RejectsWideRange(t *testing.T) {
 	app := &App{chClient: queries.NewClickHouseClient("http://example.invalid", "", "ch")}
 	mux := http.NewServeMux()
 	app.registerRoutes(mux)
-	from := time.Now().Add(-48 * time.Hour).Unix()
+	from := time.Now().Add(-8 * 24 * time.Hour).Unix()
 	to := time.Now().Unix()
 	req := httptest.NewRequest(http.MethodGet, "/services/_/svc/frontend/sessions/s1/replay?from="+itoa64(from)+"&to="+itoa64(to), nil)
 	rr := httptest.NewRecorder()
@@ -212,10 +212,10 @@ func TestValidateReplayTimeRange(t *testing.T) {
 	if err := validateReplayTimeRange(now, now.Add(-time.Second)); err == nil {
 		t.Fatal("expected inverted range error")
 	}
-	if err := validateReplayTimeRange(now.Add(-25*time.Hour), now); err == nil {
+	if err := validateReplayTimeRange(now.Add(-8*24*time.Hour), now); err == nil {
 		t.Fatal("expected max range error")
 	}
-	if err := validateReplayTimeRange(now.Add(-time.Hour), now); err != nil {
+	if err := validateReplayTimeRange(now.Add(-72*time.Hour), now); err != nil {
 		t.Fatal(err)
 	}
 }

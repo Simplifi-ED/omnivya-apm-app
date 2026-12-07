@@ -5,28 +5,32 @@ export interface FormattedTimestamp {
   title: string;
 }
 
+/** Parse Unix epoch ms/s (number or numeric string) or ISO timestamps into epoch ms. */
+export function parseTimestampMs(raw: unknown): number | null {
+  if (raw === null || raw === undefined || raw === '') {
+    return null;
+  }
+  const num = typeof raw === 'number' ? raw : Number(raw);
+  if (Number.isFinite(num) && num > 1e9) {
+    return num < 1e12 ? num * 1000 : num;
+  }
+  const parsed = Date.parse(String(raw));
+  return Number.isNaN(parsed) ? null : parsed;
+}
+
 /** Format Unix epoch ms/s or ISO timestamps into a compact, readable label with ISO tooltip. */
 export function formatEventTimestamp(raw: unknown): FormattedTimestamp {
   if (raw === null || raw === undefined || raw === '') {
     return { label: '—', title: '' };
   }
-  const num = typeof raw === 'number' ? raw : Number(raw);
-  if (Number.isFinite(num) && num > 1e9) {
-    const ms = num < 1e12 ? num * 1000 : num;
-    const dt = dateTime(ms);
+  const ms = parseTimestampMs(raw);
+  if (ms !== null) {
     return {
-      label: dt.format('MMM D, HH:mm:ss'),
+      label: dateTime(ms).format('MMM D, HH:mm:ss'),
       title: new Date(ms).toISOString(),
     };
   }
   const str = String(raw);
-  const parsed = Date.parse(str);
-  if (!Number.isNaN(parsed)) {
-    return {
-      label: dateTime(parsed).format('MMM D, HH:mm:ss'),
-      title: new Date(parsed).toISOString(),
-    };
-  }
   return { label: str, title: str };
 }
 

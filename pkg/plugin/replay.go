@@ -21,8 +21,9 @@ const (
 	// maxReplayListSessions caps the recordings discovery list.
 	maxReplayListSessions = 50
 
-	// maxReplayTimeRange rejects unbounded historical pulls.
-	maxReplayTimeRange = 24 * time.Hour
+	// maxReplayTimeRange rejects unbounded historical pulls while matching
+	// ClickHouse's 7-day session retention window.
+	maxReplayTimeRange = 7 * 24 * time.Hour
 )
 
 // SessionRecordingSummary is one session that has HyperDX replay rows.
@@ -313,9 +314,10 @@ ORDER BY
 LIMIT %d`, table, where, from.UnixMilli(), to.UnixMilli(), maxReplayQueryRows)
 
 	res, err := ch.Query(ctx, sql, queries.ClickHouseQueryOptions{
-		From:  from,
-		To:    to,
-		Limit: maxReplayQueryRows,
+		From:             from,
+		To:               to,
+		Limit:            maxReplayQueryRows,
+		MaxResponseBytes: 64 << 20, // 64 MiB covers 50 MiB assembled replay + JSON envelope
 	})
 	if err != nil {
 		return SessionReplayResponse{}, err

@@ -19,6 +19,25 @@ export interface ReplaySectionProps extends ReplayQueryOptions {
   exceptionTsMs?: number;
 }
 
+function extractErrorMessage(err: unknown): string {
+  if (err instanceof Error && err.message) {
+    return err.message;
+  }
+  if (err && typeof err === 'object') {
+    const e = err as { data?: { error?: unknown; message?: unknown }; statusText?: unknown };
+    if (typeof e.data?.error === 'string' && e.data.error) {
+      return e.data.error;
+    }
+    if (typeof e.data?.message === 'string' && e.data.message) {
+      return e.data.message;
+    }
+    if (typeof e.statusText === 'string' && e.statusText) {
+      return e.statusText;
+    }
+  }
+  return 'Failed to load replay data.';
+}
+
 export function ReplaySection({ mode, exceptionTsMs, ...query }: ReplaySectionProps) {
   const [status, setStatus] = useState<'idle' | 'loading' | 'ready' | 'error'>('idle');
   const [data, setData] = useState<ReplayData | null>(null);
@@ -39,7 +58,7 @@ export function ReplaySection({ mode, exceptionTsMs, ...query }: ReplaySectionPr
         setStatus('error');
       }
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Failed to load replay data.');
+      setError(extractErrorMessage(err));
       setStatus('error');
     }
   };
