@@ -212,8 +212,8 @@ func TestValidateReplayTimeRange(t *testing.T) {
 	if err := validateReplayTimeRange(now, now.Add(-time.Second)); err == nil {
 		t.Fatal("expected inverted range error")
 	}
-	if err := validateReplayTimeRange(now.Add(-8*24*time.Hour), now); err == nil {
-		t.Fatal("expected max range error")
+	if err := validateReplayTimeRange(now.Add(-30*24*time.Hour), now); err != nil {
+		t.Fatalf("expected wide range to be allowed by store retention, got %v", err)
 	}
 	if err := validateReplayTimeRange(now.Add(-72*time.Hour), now); err != nil {
 		t.Fatal(err)

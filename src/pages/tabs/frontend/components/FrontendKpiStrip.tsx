@@ -47,8 +47,10 @@ function StatCard({ label, value, tone = 'neutral', tooltip }: StatCardProps) {
           </Tooltip>
         )}
       </div>
-      <div className={styles.statValue} style={{ color }}>
-        {formatCompactCount(value)}
+      <div className={styles.statValueWrap}>
+        <span className={styles.statValue} style={{ color }}>
+          {formatCompactCount(value)}
+        </span>
       </div>
     </div>
   );
@@ -100,8 +102,15 @@ export function FrontendKpiStrip({ vitals, pageLoads, jsErrors, sessions }: Fron
 const getStyles = (theme: GrafanaTheme2) => ({
   grid: css`
     display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+    grid-template-columns: 0.72fr 0.72fr 0.72fr repeat(5, minmax(0, 1fr));
     gap: ${theme.spacing(1)};
+    align-items: stretch;
+    @media (max-width: 1200px) {
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+    }
+    @media (max-width: 720px) {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
   `,
   statCard: css`
     background: ${theme.colors.background.secondary};
@@ -111,7 +120,7 @@ const getStyles = (theme: GrafanaTheme2) => ({
     display: flex;
     flex-direction: column;
     justify-content: space-between;
-    min-height: 112px;
+    min-width: 0;
   `,
   statHeader: css`
     display: flex;
@@ -123,16 +132,26 @@ const getStyles = (theme: GrafanaTheme2) => ({
     font-size: ${theme.typography.sm.fontSize};
     font-weight: ${theme.typography.fontWeightMedium};
     color: ${theme.colors.text.primary};
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
   `,
   infoIcon: css`
     color: ${theme.colors.text.secondary};
     cursor: help;
+    flex-shrink: 0;
+  `,
+  statValueWrap: css`
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex: 1;
+    padding: ${theme.spacing(1, 0)};
   `,
   statValue: css`
-    font-size: 2rem;
+    font-size: 2.25rem;
     font-weight: ${theme.typography.fontWeightBold};
     font-variant-numeric: tabular-nums;
-    line-height: 1.1;
-    margin-top: ${theme.spacing(1)};
+    line-height: 1;
   `,
 });

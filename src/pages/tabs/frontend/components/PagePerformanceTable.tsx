@@ -55,13 +55,34 @@ function vitalColor(key: VitalKey, value: number | undefined, theme: GrafanaThem
 }
 
 function formatVitalCell(key: VitalKey, value: number | undefined): string {
-  if (value === undefined || !Number.isFinite(value) || value === 0) {
+  if (value === undefined || !Number.isFinite(value)) {
     return '-';
   }
   if (key === 'cls') {
     return value.toFixed(2);
   }
+  if (value >= 1000) {
+    return `${(value / 1000).toFixed(2)} s`;
+  }
   return `${Math.round(value)} ms`;
+}
+
+function rowSeverityColor(row: PagePerfRow, theme: GrafanaTheme2): string | undefined {
+  let hasWarning = false;
+  for (const key of ['ttfb', 'fcp', 'lcp', 'cls', 'inp'] as VitalKey[]) {
+    const val = row[key];
+    if (val === undefined || !Number.isFinite(val)) {
+      continue;
+    }
+    const steps = VITAL_THRESHOLDS[key];
+    if (val >= steps[2].value) {
+      return theme.colors.error.main;
+    }
+    if (val >= steps[1].value) {
+      hasWarning = true;
+    }
+  }
+  return hasWarning ? theme.colors.warning.main : undefined;
 }
 
 function readFrameColumns(frame: any): Record<string, unknown[]> {
@@ -399,40 +420,44 @@ export function PagePerformanceTable({
               </tr>
             </thead>
             <tbody>
-              {filtered.map((row) => (
-                <Tooltip key={row.pageId} content="Click row to show route details" placement="top">
-                  <tr
-                    className={styles.row}
-                    onClick={() => onSelectRoute(row)}
-                    data-testid={`page-perf-row-${row.pageId}`}
-                  >
-                    <td className={styles.pageCell}>{row.pageId}</td>
-                    {vitalCols.map((col) => {
-                      const val = row[col.key];
-                      const color = vitalColor(col.key, val, theme);
-                      return (
-                        <td key={col.key} className={styles.vitalCell}>
-                          <span className={styles.vitalVal} style={color ? { color } : undefined}>
-                            {formatVitalCell(col.key, val)}
-                          </span>
-                          <Sparkline
-                            data={row.series[col.key]}
-                            color={color ?? theme.colors.text.secondary}
-                            width={72}
-                            height={22}
-                          />
-                        </td>
-                      );
-                    })}
-                    <td
-                      className={styles.errorsCell}
-                      style={row.errors > 0 ? { color: theme.colors.error.text } : undefined}
+              {filtered.map((row) => {
+                const borderColor = rowSeverityColor(row, theme);
+                return (
+                  <Tooltip key={row.pageId} content="Click row to show route details" placement="top">
+                    <tr
+                      className={styles.row}
+                      style={borderColor ? { boxShadow: `inset 2px 0 0 ${borderColor}` } : undefined}
+                      onClick={() => onSelectRoute(row)}
+                      data-testid={`page-perf-row-${row.pageId}`}
                     >
-                      {row.errors}
-                    </td>
-                  </tr>
-                </Tooltip>
-              ))}
+                      <td className={styles.pageCell}>{row.pageId}</td>
+                      {vitalCols.map((col) => {
+                        const val = row[col.key];
+                        const color = vitalColor(col.key, val, theme);
+                        return (
+                          <td key={col.key} className={styles.vitalCell}>
+                            <span className={styles.vitalVal} style={color ? { color } : undefined}>
+                              {formatVitalCell(col.key, val)}
+                            </span>
+                            <Sparkline
+                              data={row.series[col.key]}
+                              color={theme.colors.text.secondary}
+                              width={80}
+                              height={20}
+                            />
+                          </td>
+                        );
+                      })}
+                      <td
+                        className={styles.errorsCell}
+                        style={row.errors > 0 ? { color: theme.colors.error.text } : undefined}
+                      >
+                        {row.errors}
+                      </td>
+                    </tr>
+                  </Tooltip>
+                );
+              })}
             </tbody>
           </table>
         </div>

@@ -20,10 +20,6 @@ const (
 
 	// maxReplayListSessions caps the recordings discovery list.
 	maxReplayListSessions = 50
-
-	// maxReplayTimeRange rejects unbounded historical pulls while matching
-	// ClickHouse's 7-day session retention window.
-	maxReplayTimeRange = 7 * 24 * time.Hour
 )
 
 // SessionRecordingSummary is one session that has HyperDX replay rows.
@@ -189,9 +185,6 @@ func (a *App) clickHouseClient(req *http.Request) *queries.ClickHouseClient {
 func validateReplayTimeRange(from, to time.Time) error {
 	if !from.Before(to) {
 		return fmt.Errorf("invalid time range: from must be before to")
-	}
-	if to.Sub(from) > maxReplayTimeRange {
-		return fmt.Errorf("time range exceeds maximum of %s for session replay", maxReplayTimeRange)
 	}
 	return nil
 }

@@ -280,6 +280,13 @@ export function buildTrendsSection(ctx: FrontendSceneContext): SceneFlexLayout {
           .setDescription('How fast pages load: Time to First Byte → First Contentful Paint → Largest Contentful Paint')
           .setData(pageLoadVitalsQ)
           .setUnit('ms')
+          .setCustomFieldConfig('fillOpacity', 0)
+          .setCustomFieldConfig('lineWidth', 1.5)
+          .setOverrides((b) => {
+            b.matchFieldsWithName('TTFB').overrideColor({ mode: 'fixed', fixedColor: 'purple' });
+            b.matchFieldsWithName('FCP').overrideColor({ mode: 'fixed', fixedColor: 'blue' });
+            b.matchFieldsWithName('LCP').overrideColor({ mode: 'fixed', fixedColor: 'light-blue' });
+          })
           .setHeaderActions(
             React.createElement(
               LinkButton,
@@ -303,7 +310,10 @@ export function buildTrendsSection(ctx: FrontendSceneContext): SceneFlexLayout {
           .setData(clsTrendQ)
           .setUnit('none')
           .setDecimals(3)
-          .setCustomFieldConfig('thresholdsStyle', { mode: GraphThresholdsStyleMode.Area })
+          .setCustomFieldConfig('fillOpacity', 0)
+          .setCustomFieldConfig('lineWidth', 1.5)
+          .setColor({ mode: 'fixed', fixedColor: 'purple' })
+          .setCustomFieldConfig('thresholdsStyle', { mode: GraphThresholdsStyleMode.Dashed })
           .setThresholds({ mode: ThresholdsMode.Absolute, steps: VITAL_THRESHOLDS.cls })
           .setHeaderActions(
             React.createElement(
@@ -321,7 +331,10 @@ export function buildTrendsSection(ctx: FrontendSceneContext): SceneFlexLayout {
           .setDescription('How fast the page responds to user clicks and key presses')
           .setData(inpTrendQ)
           .setUnit('ms')
-          .setCustomFieldConfig('thresholdsStyle', { mode: GraphThresholdsStyleMode.Area })
+          .setCustomFieldConfig('fillOpacity', 0)
+          .setCustomFieldConfig('lineWidth', 1.5)
+          .setColor({ mode: 'fixed', fixedColor: 'purple' })
+          .setCustomFieldConfig('thresholdsStyle', { mode: GraphThresholdsStyleMode.Dashed })
           .setThresholds({ mode: ThresholdsMode.Absolute, steps: VITAL_THRESHOLDS.inp })
           .setHeaderActions(
             React.createElement(

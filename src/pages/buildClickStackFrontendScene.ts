@@ -135,6 +135,19 @@ export function buildClickStackFrontendScene({
           .setDescription('P75 LCP, FCP, and TTFB from HyperDX webvitals spans')
           .setData(chQuery(clickHouseUid, pageLoadVitalsSqlStr))
           .setUnit('ms')
+          .setCustomFieldConfig('fillOpacity', 0)
+          .setCustomFieldConfig('lineWidth', 1.5)
+          .setOverrides((b) => {
+            b.matchFieldsWithName('ttfb')
+              .overrideDisplayName('TTFB')
+              .overrideColor({ mode: 'fixed', fixedColor: 'purple' });
+            b.matchFieldsWithName('fcp')
+              .overrideDisplayName('FCP')
+              .overrideColor({ mode: 'fixed', fixedColor: 'blue' });
+            b.matchFieldsWithName('lcp')
+              .overrideDisplayName('LCP')
+              .overrideColor({ mode: 'fixed', fixedColor: 'light-blue' });
+          })
           .setHeaderActions(
             React.createElement(
               LinkButton,
@@ -161,7 +174,10 @@ export function buildClickStackFrontendScene({
           .setData(chQuery(clickHouseUid, clsSqlStr))
           .setUnit('none')
           .setDecimals(3)
-          .setCustomFieldConfig('thresholdsStyle', { mode: GraphThresholdsStyleMode.Area })
+          .setCustomFieldConfig('fillOpacity', 0)
+          .setCustomFieldConfig('lineWidth', 1.5)
+          .setColor({ mode: 'fixed', fixedColor: 'purple' })
+          .setCustomFieldConfig('thresholdsStyle', { mode: GraphThresholdsStyleMode.Dashed })
           .setThresholds({ mode: ThresholdsMode.Absolute, steps: VITAL_THRESHOLDS.cls })
           .setHeaderActions(
             React.createElement(
@@ -188,7 +204,10 @@ export function buildClickStackFrontendScene({
           .setDescription('P75 Interaction to Next Paint')
           .setData(chQuery(clickHouseUid, inpSqlStr))
           .setUnit('ms')
-          .setCustomFieldConfig('thresholdsStyle', { mode: GraphThresholdsStyleMode.Area })
+          .setCustomFieldConfig('fillOpacity', 0)
+          .setCustomFieldConfig('lineWidth', 1.5)
+          .setColor({ mode: 'fixed', fixedColor: 'purple' })
+          .setCustomFieldConfig('thresholdsStyle', { mode: GraphThresholdsStyleMode.Dashed })
           .setThresholds({ mode: ThresholdsMode.Absolute, steps: VITAL_THRESHOLDS.inp })
           .setHeaderActions(
             React.createElement(
