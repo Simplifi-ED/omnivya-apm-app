@@ -4,7 +4,7 @@
  * lazy-loaded rrweb player. This module is cheap and eagerly bundled — only
  * the player itself (LazyReplayPlayer → ReplayPlayer) lives in a lazy chunk.
  */
-import React, { Suspense, useState } from 'react';
+import React, { Suspense, useCallback, useEffect, useState } from 'react';
 import { Alert, Button, Spinner } from '@grafana/ui';
 import { fetchReplay, ReplayData, ReplayMode, ReplayQueryOptions } from './fetchReplay';
 import { LazyReplayPlayer } from './LazyReplayPlayer';
@@ -17,6 +17,8 @@ export interface ReplaySectionProps extends ReplayQueryOptions {
   mode: ReplayMode;
   /** Absolute epoch-ms of the exception, when derivable — recordings seek to this minus 10s. */
   exceptionTsMs?: number;
+  /** When true, fetch and mount the replay immediately without requiring a button click. */
+  autoLoad?: boolean;
 }
 
 function extractErrorMessage(err: unknown): string {
@@ -38,14 +40,14 @@ function extractErrorMessage(err: unknown): string {
   return 'Failed to load replay data.';
 }
 
-export function ReplaySection({ mode, exceptionTsMs, ...query }: ReplaySectionProps) {
+export function ReplaySection({ mode, exceptionTsMs, autoLoad = false, ...query }: ReplaySectionProps) {
   const [status, setStatus] = useState<'idle' | 'loading' | 'ready' | 'error'>('idle');
   const [data, setData] = useState<ReplayData | null>(null);
   const [error, setError] = useState<string | null>(null);
 
   // Session switches remount this component (the drawer keys it by
   // sessionId), so no reset-on-change effect is needed here.
-  const load = async () => {
+  const load = useCallback(async () => {
     setStatus('loading');
     setError(null);
     try {
@@ -61,7 +63,14 @@ export function ReplaySection({ mode, exceptionTsMs, ...query }: ReplaySectionPr
       setError(extractErrorMessage(err));
       setStatus('error');
     }
-  };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [query.namespace, query.service, query.sessionId, query.fromMs, query.toMs, query.environment]);
+
+  useEffect(() => {
+    if (autoLoad && status === 'idle') {
+      void load();
+    }
+  }, [autoLoad, status, load]);
 
   if (status === 'idle') {
     const snapshot = mode === 'snapshot';

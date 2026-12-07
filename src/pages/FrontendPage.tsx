@@ -37,6 +37,7 @@ import { RouteDetailDrawer } from './tabs/frontend/components/RouteDetailDrawer'
 import { IssuesTable } from './tabs/frontend/components/IssuesTable';
 import { VersionsPanel } from './tabs/frontend/components/VersionsPanel';
 import { SessionsPanel } from './tabs/frontend/components/SessionsPanel';
+import { SessionDetailView } from './tabs/frontend/components/SessionDetailView';
 import { FeedbackPanel } from './tabs/frontend/components/FeedbackPanel';
 import { UserActionsPanel } from './tabs/frontend/components/UserActionsPanel';
 import { FrontendSettingsPanel } from './tabs/frontend/components/FrontendSettingsPanel';
@@ -249,6 +250,7 @@ function FrontendAppBody({
   } = useExceptionDrawerState(namespace, service, environment);
 
   const pageIdParam = searchParams.get('pageId') ?? '';
+  const sessionIdParam = searchParams.get('sessionId') ?? '';
 
   const totalSessions = sessionsResp?.sessions?.length ?? null;
   const totalJsErrors = useMemo(() => {
@@ -437,18 +439,32 @@ function FrontendAppBody({
 
           {activeTab === 'sessions' && (
             <Stack direction="column" gap={2}>
-              <SessionsPanel
-                namespace={namespace}
-                service={service}
-                environment={environment}
-                clickStack={clickStack}
-              />
-              <FeedbackPanel
-                namespace={namespace}
-                service={service}
-                environment={environment}
-                clickStack={clickStack}
-              />
+              {sessionIdParam ? (
+                <SessionDetailView
+                  namespace={namespace}
+                  service={service}
+                  sessionId={sessionIdParam}
+                  environment={environment}
+                  session={sessionsResp?.sessions?.find((s) => s.sessionId === sessionIdParam)}
+                  onBack={() => updateParams({ sessionId: null })}
+                />
+              ) : (
+                <>
+                  <SessionsPanel
+                    namespace={namespace}
+                    service={service}
+                    environment={environment}
+                    clickStack={clickStack}
+                    onSelectSession={(sid) => updateParams({ sessionId: sid })}
+                  />
+                  <FeedbackPanel
+                    namespace={namespace}
+                    service={service}
+                    environment={environment}
+                    clickStack={clickStack}
+                  />
+                </>
+              )}
             </Stack>
           )}
 
