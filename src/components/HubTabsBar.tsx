@@ -4,7 +4,7 @@ import { useLocation } from 'react-router-dom';
 import { ROUTES } from '../constants';
 import { useAppNavigate } from '../utils/navigation';
 
-export type MonitoringTab = 'services' | 'favorites' | 'jobs' | 'capacity';
+export type MonitoringTab = 'services' | 'favorites' | 'jobs' | 'capacity' | 'slos';
 export type TopologyTab = 'service-map' | 'dependencies';
 
 export function MonitoringTabs({ active }: { active: MonitoringTab }) {
@@ -29,6 +29,7 @@ export function MonitoringTabs({ active }: { active: MonitoringTab }) {
       />
       <Tab label="Jobs" icon="calendar-alt" active={active === 'jobs'} onChangeTab={() => navigate(ROUTES.Jobs)} />
       <Tab label="Capacity" icon="cube" active={active === 'capacity'} onChangeTab={() => navigate(ROUTES.Capacity)} />
+      <Tab label="SLOs" icon="shield" active={active === 'slos'} onChangeTab={() => navigate(ROUTES.SLOs)} />
     </TabsBar>
   );
 }

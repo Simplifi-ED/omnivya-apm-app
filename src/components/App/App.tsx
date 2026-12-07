@@ -18,6 +18,7 @@ const ServiceMap = React.lazy(() => import('../../pages/ServiceMap'));
 const DependencyDetail = React.lazy(() => import('../../pages/DependencyDetail'));
 const AnalyticsPage = React.lazy(() => import('../../pages/analytics/AnalyticsPage'));
 const FrontendPage = React.lazy(() => import('../../pages/FrontendPage'));
+const SlosPage = React.lazy(() => import('../../pages/SlosPage'));
 
 function FavoritesRedirect() {
   const { search } = useLocation();
@@ -247,6 +248,14 @@ function App(props: AppRootProps) {
             element={
               <ErrorBoundary label="Frontend observability">
                 <FrontendPage />
+              </ErrorBoundary>
+            }
+          />
+          <Route
+            path={ROUTES.SLOs}
+            element={
+              <ErrorBoundary label="SLOs">
+                <SlosPage />
               </ErrorBoundary>
             }
           />

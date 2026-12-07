@@ -8,6 +8,7 @@ export enum ROUTES {
   FrontendApp = 'frontend/:namespace/:service',
   Jobs = 'jobs',
   Capacity = 'capacity',
+  SLOs = 'slos',
   ServiceMap = 'service-map',
   Favorites = 'favorites',
   OpsStatus = 'ops',
