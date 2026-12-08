@@ -1,35 +1,34 @@
 import React from 'react';
 import { Tab, TabsBar } from '@grafana/ui';
-import { useLocation } from 'react-router-dom';
 import { ROUTES } from '../constants';
 import { useAppNavigate } from '../utils/navigation';
 
-export type MonitoringTab = 'services' | 'favorites' | 'jobs' | 'capacity' | 'slos';
+export type MonitoringTab = 'services' | 'jobs' | 'capacity' | 'slos';
 export type TopologyTab = 'service-map' | 'dependencies';
 
 export function MonitoringTabs({ active }: { active: MonitoringTab }) {
   const navigate = useAppNavigate();
-  const { search } = useLocation();
-  const params = new URLSearchParams(search);
-  const isFav = active === 'favorites' || (active === 'services' && params.get('favorites') === 'true');
+  const navigateTab = (path: string) =>
+    navigate(path, undefined, {
+      viewTransition: !window.matchMedia('(prefers-reduced-motion: reduce)').matches,
+    });
 
   return (
     <TabsBar>
       <Tab
         label="Services"
         icon="apps"
-        active={active === 'services' && !isFav}
-        onChangeTab={() => navigate(ROUTES.Services)}
+        active={active === 'services'}
+        onChangeTab={() => navigateTab(ROUTES.Services)}
       />
+      <Tab label="Jobs" icon="calendar-alt" active={active === 'jobs'} onChangeTab={() => navigateTab(ROUTES.Jobs)} />
       <Tab
-        label="My Apps"
-        icon="star"
-        active={isFav}
-        onChangeTab={() => navigate(`${ROUTES.Services}?favorites=true`)}
+        label="Capacity"
+        icon="cube"
+        active={active === 'capacity'}
+        onChangeTab={() => navigateTab(ROUTES.Capacity)}
       />
-      <Tab label="Jobs" icon="calendar-alt" active={active === 'jobs'} onChangeTab={() => navigate(ROUTES.Jobs)} />
-      <Tab label="Capacity" icon="cube" active={active === 'capacity'} onChangeTab={() => navigate(ROUTES.Capacity)} />
-      <Tab label="SLOs" icon="shield" active={active === 'slos'} onChangeTab={() => navigate(ROUTES.SLOs)} />
+      <Tab label="SLOs" icon="shield" active={active === 'slos'} onChangeTab={() => navigateTab(ROUTES.SLOs)} />
     </TabsBar>
   );
 }

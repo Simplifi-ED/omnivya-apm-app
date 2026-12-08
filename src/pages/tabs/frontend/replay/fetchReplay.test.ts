@@ -53,15 +53,24 @@ describe('decodeReplayChunk', () => {
 });
 
 describe('fetchReplay (ClickHouse backend)', () => {
-  it('calls the plugin resource API and returns reassembled events', async () => {
-    const events = [ev(1000, 4), ev(1000, 2), ev(2000)];
+  it('calls the plugin resource API and returns the bounded window', async () => {
+    const events = [ev(1751500000000, 4), ev(1751500000000, 2), ev(1751500600000)];
     mockFetch.mockReturnValue(
       of({
-        data: { events, mode: 'recording', chunkCount: 3, eventCount: 3 },
+        data: {
+          events,
+          mode: 'recording',
+          chunkCount: 3,
+          eventCount: 3,
+          windowFromMs: 1751500000000,
+          windowToMs: 1751500600000,
+          nextAnchorMs: 1751500600000,
+          hasMore: true,
+        },
       })
     );
 
-    const result = await fetchReplay(baseOpts);
+    const result = await fetchReplay({ ...baseOpts, anchorMs: 1751500000000 });
 
     expect(mockFetch).toHaveBeenCalledTimes(1);
     const call = mockFetch.mock.calls[0][0];
@@ -70,12 +79,49 @@ describe('fetchReplay (ClickHouse backend)', () => {
     );
     expect(call.url).toContain('from=1751500000');
     expect(call.url).toContain('to=1751503600');
-    expect(result).toEqual({ events, mode: 'recording', chunkCount: 3, truncated: undefined });
+    expect(call.url).toContain('anchorMs=1751500000000');
+    expect(result).toEqual({
+      events,
+      mode: 'recording',
+      chunkCount: 3,
+      windowFromMs: 1751500000000,
+      windowToMs: 1751500600000,
+      snapshotMs: 0,
+      nextAnchorMs: 1751500600000,
+      hasMore: true,
+    });
   });
 
   it('returns null when the backend has no events', async () => {
     mockFetch.mockReturnValue(of({ data: { events: [], mode: 'recording', chunkCount: 0 } }));
     expect(await fetchReplay(baseOpts)).toBeNull();
+  });
+
+  it('returns an empty window when the backend reports more data later', async () => {
+    mockFetch.mockReturnValue(
+      of({
+        data: {
+          events: [],
+          mode: 'recording',
+          chunkCount: 0,
+          windowFromMs: 1751500000000,
+          windowToMs: 1751500600000,
+          nextAnchorMs: 1751501200000,
+          hasMore: true,
+        },
+      })
+    );
+
+    expect(await fetchReplay(baseOpts)).toEqual({
+      events: [],
+      mode: 'recording',
+      chunkCount: 0,
+      windowFromMs: 1751500000000,
+      windowToMs: 1751500600000,
+      snapshotMs: 0,
+      nextAnchorMs: 1751501200000,
+      hasMore: true,
+    });
   });
 
   it('throws on backend error payloads without events', async () => {

@@ -533,6 +533,7 @@ LIMIT 250`.trim();
                 sessionId={sessionId}
                 fromMs={fromMs}
                 toMs={toMs}
+                anchorMs={session?.firstSeenMs || probe.firstMs}
                 logsUid={ds.logsUid}
                 environment={environment}
                 autoLoad

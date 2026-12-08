@@ -1,8 +1,8 @@
 /**
- * Drawer-facing replay section (#58/#67): a "Play replay" / "View snapshot"
- * button that fetches the session's chunks on demand and mounts the
- * lazy-loaded rrweb player. This module is cheap and eagerly bundled — only
- * the player itself (LazyReplayPlayer → ReplayPlayer) lives in a lazy chunk.
+ * Drawer-facing replay section: a "Play replay" / "View snapshot" button that
+ * fetches one anchored window on demand and mounts the lazy-loaded rrweb
+ * player. This module is cheap and eagerly bundled — only the player itself
+ * (LazyReplayPlayer → ReplayPlayer) lives in a lazy chunk.
  */
 import React, { Suspense, useCallback, useEffect, useState } from 'react';
 import { Alert, Button, Spinner } from '@grafana/ui';
@@ -11,6 +11,9 @@ import { LazyReplayPlayer } from './LazyReplayPlayer';
 
 /** Start recordings this long before the exception so the lead-up is visible. */
 const SEEK_LEAD_MS = 10_000;
+
+/** Keeps the Earlier button from re-requesting the window already on screen. */
+const WINDOW_EPSILON_MS = 1000;
 
 export interface ReplaySectionProps extends ReplayQueryOptions {
   /** Mode reported by probeReplay — decides the button wording before any chunks are fetched. */
@@ -61,79 +64,170 @@ function extractErrorMessage(err: unknown): string {
   return 'Failed to load replay data.';
 }
 
-export function ReplaySection({ mode, exceptionTsMs, autoLoad = false, ...query }: ReplaySectionProps) {
-  const [status, setStatus] = useState<'idle' | 'loading' | 'ready' | 'error'>('idle');
+function windowLabel(fromMs: number, toMs: number): string {
+  const from = new Date(fromMs).toLocaleTimeString();
+  const to = new Date(toMs).toLocaleTimeString();
+  return `${from} to ${to}`;
+}
+
+function earlierAnchor(data: ReplayData, fromMs: number): number {
+  if (data.snapshotMs > 0) {
+    return Math.max(fromMs, data.windowFromMs - WINDOW_EPSILON_MS);
+  }
+  const span = Math.max(data.windowToMs - data.windowFromMs, WINDOW_EPSILON_MS);
+  return Math.max(fromMs, data.windowFromMs - span);
+}
+
+function laterMinSnapshot(data: ReplayData): number {
+  if (data.snapshotMs > 0 && data.snapshotMs <= data.windowToMs) {
+    return data.snapshotMs + 1;
+  }
+  return data.windowFromMs + 1;
+}
+
+export function ReplaySection({
+  mode,
+  exceptionTsMs,
+  autoLoad = false,
+  namespace,
+  service,
+  sessionId,
+  fromMs,
+  toMs,
+  anchorMs: anchorProp,
+  environment,
+  logsUid,
+  environmentLabel,
+}: ReplaySectionProps) {
+  const initialAnchorMs = anchorProp ?? exceptionTsMs ?? fromMs;
+  const [anchorMs, setAnchorMs] = useState(initialAnchorMs);
   const [data, setData] = useState<ReplayData | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [loading, setLoading] = useState(false);
+  const [requested, setRequested] = useState(false);
 
-  // Session switches remount this component (the drawer keys it by
-  // sessionId), so no reset-on-change effect is needed here.
-  const load = useCallback(async () => {
-    setStatus('loading');
-    setError(null);
-    try {
-      const result = await fetchReplay(query);
-      if (result) {
+  const load = useCallback(
+    async (anchor: number, minSnapshot: number) => {
+      setLoading(true);
+      setError(null);
+      try {
+        const result = await fetchReplay({
+          namespace,
+          service,
+          sessionId,
+          fromMs,
+          toMs,
+          anchorMs: anchor,
+          minSnapshotMs: minSnapshot,
+          environment,
+          logsUid,
+          environmentLabel,
+        });
+        if (!result) {
+          throw new Error('No replay chunks found for this session in the selected time range.');
+        }
         setData(result);
-        setStatus('ready');
-      } else {
-        setError('No replay chunks found for this session in the selected time range.');
-        setStatus('error');
+        setAnchorMs(anchor);
+      } catch (err) {
+        setError(extractErrorMessage(err));
+      } finally {
+        setLoading(false);
       }
-    } catch (err) {
-      setError(extractErrorMessage(err));
-      setStatus('error');
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [query.namespace, query.service, query.sessionId, query.fromMs, query.toMs, query.environment]);
+    },
+    [namespace, service, sessionId, fromMs, toMs, environment, logsUid, environmentLabel]
+  );
 
   useEffect(() => {
-    if (autoLoad && status === 'idle') {
-      void load();
+    if (autoLoad && !requested) {
+      setRequested(true);
+      void load(initialAnchorMs, fromMs);
     }
-  }, [autoLoad, status, load]);
+  }, [autoLoad, requested, load, initialAnchorMs, fromMs]);
 
-  if (status === 'idle') {
+  if (!data) {
+    if (loading) {
+      return (
+        <span>
+          <Spinner inline /> Loading replay…
+        </span>
+      );
+    }
+    if (error) {
+      return (
+        <Alert severity="warning" title="Replay unavailable">
+          <div>{error}</div>
+          <Button
+            size="sm"
+            variant="secondary"
+            icon="sync"
+            onClick={() => load(anchorMs, fromMs)}
+            style={{ marginTop: 8 }}
+          >
+            Retry
+          </Button>
+        </Alert>
+      );
+    }
     const snapshot = mode === 'snapshot';
     return (
-      <Button size="sm" variant="secondary" icon={snapshot ? 'camera' : 'play'} onClick={load}>
+      <Button size="sm" variant="secondary" icon={snapshot ? 'camera' : 'play'} onClick={() => load(anchorMs, fromMs)}>
         {snapshot ? 'View snapshot' : 'Play replay'}
       </Button>
     );
   }
 
-  if (status === 'loading') {
-    return (
-      <span>
-        <Spinner inline /> Loading replay…
-      </span>
-    );
-  }
-
-  if (status === 'error' || !data) {
-    return (
-      <Alert severity="warning" title="Replay unavailable">
-        <div>{error ?? 'Failed to load replay data.'}</div>
-        <Button size="sm" variant="secondary" icon="sync" onClick={load} style={{ marginTop: 8 }}>
-          Retry
-        </Button>
-      </Alert>
-    );
-  }
+  const canGoEarlier = data.windowFromMs > fromMs;
+  const canGoLater = data.hasMore && data.nextAnchorMs !== undefined;
 
   return (
-    <Suspense
-      fallback={
-        <span>
-          <Spinner inline /> Loading player…
+    <div>
+      <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 8 }}>
+        <Button
+          size="sm"
+          variant="secondary"
+          icon="arrow-left"
+          disabled={!canGoEarlier || loading}
+          onClick={() => load(earlierAnchor(data, fromMs), fromMs)}
+        >
+          Earlier
+        </Button>
+        <Button
+          size="sm"
+          variant="secondary"
+          icon="arrow-right"
+          disabled={!canGoLater || loading}
+          onClick={() => data.nextAnchorMs !== undefined && load(data.nextAnchorMs, laterMinSnapshot(data))}
+        >
+          Later
+        </Button>
+        <span style={{ color: 'inherit', opacity: 0.75 }}>
+          Window {windowLabel(data.windowFromMs, data.windowToMs)}
         </span>
-      }
-    >
-      <LazyReplayPlayer
-        events={data.events}
-        mode={data.mode}
-        seekToMs={data.mode === 'recording' && exceptionTsMs !== undefined ? exceptionTsMs - SEEK_LEAD_MS : undefined}
-      />
-    </Suspense>
+        {loading && <Spinner inline />}
+      </div>
+      {error && (
+        <Alert severity="warning" title="Could not load that window">
+          <div>{error}</div>
+        </Alert>
+      )}
+      {data.hasMore && <Alert severity="info" title="More replay data after this window" />}
+      <Suspense
+        fallback={
+          <span>
+            <Spinner inline /> Loading player…
+          </span>
+        }
+      >
+        <LazyReplayPlayer
+          events={data.events}
+          mode={data.mode}
+          seekToMs={
+            data.mode === 'recording' && anchorMs === initialAnchorMs && exceptionTsMs !== undefined
+              ? exceptionTsMs - SEEK_LEAD_MS
+              : undefined
+          }
+        />
+      </Suspense>
+    </div>
   );
 }

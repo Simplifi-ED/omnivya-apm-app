@@ -218,7 +218,7 @@ importers:
       '@grafana/i18n':
         specifier: 13.3.0
         version: 13.3.0(eslint@9.39.5(jiti@2.7.0)(supports-color@8.1.1))(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(supports-color@8.1.1)(typescript@6.0.3)
-      '@grafana/rrweb-player':
+      '@grafana/rrweb-replay':
         specifier: 2.0.0-grafana.2
         version: 2.0.0-grafana.2
       '@grafana/runtime':
@@ -991,12 +991,6 @@ packages:
 
   '@grafana/rrdom@2.0.0-grafana.2':
     resolution: {integrity: sha512-eZFrDVTaoaiERuKyxv378XyzndcLz/oji8aWIIv9PD0yzCAnNA9jL9pCZvwrbas86ZEJmwKISWhioHAycPF2VA==}
-
-  '@grafana/rrweb-packer@2.0.0-grafana.2':
-    resolution: {integrity: sha512-Bg8tmpKEoy0akmvCAk6E9yr7m5DBI3OvUWhCHzynW5U3s/28oqR1/p3KoOfSVPaCQTxqcKC9I4AkY90FPgyOuw==}
-
-  '@grafana/rrweb-player@2.0.0-grafana.2':
-    resolution: {integrity: sha512-ByPljrtaXc9PVd3W6wLhQBDbG1Ut3wMNwSp73jj+K4PPsxw7hms6y7Nev7/t726BBoZpG70ryHrDj1MSoM2syQ==}
 
   '@grafana/rrweb-replay@2.0.0-grafana.2':
     resolution: {integrity: sha512-iA/UyqS1QJNTvg6DAma0XwXyzTpj6H+d6eBlrMVxf7VNvpqYP9YUJdZPwADAvxAQ3Ua/KdA98bgecx/5MVWDzQ==}
@@ -1975,9 +1969,6 @@ packages:
 
   '@tsconfig/node16@1.0.4':
     resolution: {integrity: sha512-vxhUy4J8lyeyinH7Azl1pdd43GJhZH/tP2weN8TntQblOY+A0XbT8DJk1/oCPuOOyg/Ja757rG0CgHcWC8OfMA==}
-
-  '@tsconfig/svelte@1.0.13':
-    resolution: {integrity: sha512-5lYJP45Xllo4yE/RUBccBT32eBlRDbqN8r1/MIvQbKxW3aFqaYPCNgm8D5V20X4ShHcwvYWNlKg3liDh1MlBoA==}
 
   '@tybys/wasm-util@0.10.4':
     resolution: {integrity: sha512-W3c4gRigFS0T/Ma4qIYF3GDAc5AQdHb1yL5znJT1Zv1YaD9Kitx656wBjvr19qbiosmZT8lWDM5BEMynUqX65A==}
@@ -3215,9 +3206,6 @@ packages:
     peerDependenciesMeta:
       picomatch:
         optional: true
-
-  fflate@0.4.9:
-    resolution: {integrity: sha512-zdxgIEddhfsyCaWpJ2SdXEP8ZMrKJ6+5jl4OupODcywU0IhRk6gdXuVGcPICyfx2H97hVK7xmJtRLPjkxAX8Vw==}
 
   fflate@0.8.3:
     resolution: {integrity: sha512-tbZNuJrLwGUp3zshBtdy4W+ORxZuIh8a5ilyIEQDC5rY1f3U20JMry0Ll3WBzU58EZKsEuJFXhb5gwv8CsPvgA==}
@@ -6455,17 +6443,6 @@ snapshots:
     dependencies:
       '@grafana/rrweb-snapshot': 2.0.0-grafana.2
 
-  '@grafana/rrweb-packer@2.0.0-grafana.2':
-    dependencies:
-      '@grafana/rrweb-types': 2.0.0-grafana.2
-      fflate: 0.4.9
-
-  '@grafana/rrweb-player@2.0.0-grafana.2':
-    dependencies:
-      '@grafana/rrweb-packer': 2.0.0-grafana.2
-      '@grafana/rrweb-replay': 2.0.0-grafana.2
-      '@tsconfig/svelte': 1.0.13
-
   '@grafana/rrweb-replay@2.0.0-grafana.2':
     dependencies:
       '@grafana/rrweb': 2.0.0-grafana.2
@@ -7566,8 +7543,6 @@ snapshots:
 
   '@tsconfig/node16@1.0.4':
     optional: true
-
-  '@tsconfig/svelte@1.0.13': {}
 
   '@tybys/wasm-util@0.10.4':
     dependencies:
@@ -8956,8 +8931,6 @@ snapshots:
   fdir@6.5.0(picomatch@4.0.7):
     optionalDependencies:
       picomatch: 4.0.7
-
-  fflate@0.4.9: {}
 
   fflate@0.8.3: {}
 
