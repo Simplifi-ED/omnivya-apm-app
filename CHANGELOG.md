@@ -1,5 +1,19 @@
 # Changelog
 
+## [0.37.0](https://github.com/Simplifi-ED/omnivya-apm-app/compare/omnivya-apm-app-v0.36.5...omnivya-apm-app-v0.37.0) (2026-12-08)
+
+
+### Features
+
+* extract Frontend Observability and polish analytics UX ([74e6ad1](https://github.com/Simplifi-ED/omnivya-apm-app/commit/74e6ad1f57c33386ee416a2085bb0ca2e52d7efb))
+
+
+### Bug Fixes
+
+* address CodeRabbit findings on SLO fleet and Frontend replay UX ([16883cd](https://github.com/Simplifi-ED/omnivya-apm-app/commit/16883cd6415363503e7e74dc6d8d42d6704300e0))
+* **replay:** replace broken Svelte player with Replayer and clamp 24h window ([2a344b7](https://github.com/Simplifi-ED/omnivya-apm-app/commit/2a344b72b3ceaa01b21f37f10b4a66fe5952cfa2))
+* **replay:** replace broken Svelte player with Replayer and clamp 24h window ([69e7e46](https://github.com/Simplifi-ED/omnivya-apm-app/commit/69e7e46b236b842b6ee216e4d998e1555e01c95e))
+
 ## [0.36.5](https://github.com/Simplifi-ED/omnivya-apm-app/compare/omnivya-apm-app-v0.36.4...omnivya-apm-app-v0.36.5) (2026-12-04)
 
 
