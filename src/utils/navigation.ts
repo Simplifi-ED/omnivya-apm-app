@@ -1,6 +1,5 @@
 import { useCallback } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
-import type { NavigateOptions } from 'react-router-dom';
 import { PLUGIN_BASE_URL } from '../constants';
 
 /** Query params that are preserved across navigation. */
@@ -37,7 +36,7 @@ export function useAppNavigate() {
   const [searchParams] = useSearchParams();
 
   const appNavigate = useCallback(
-    (path: string, extraParams?: Record<string, string>, options?: NavigateOptions) => {
+    (path: string, extraParams?: Record<string, string>) => {
       const params = new URLSearchParams();
       for (const key of PRESERVED_PARAMS) {
         const raw = searchParams.get(key);
@@ -54,7 +53,7 @@ export function useAppNavigate() {
         }
       }
       const qs = params.toString();
-      navigate(`${PLUGIN_BASE_URL}/${path}${qs ? `?${qs}` : ''}`, options);
+      navigate(`${PLUGIN_BASE_URL}/${path}${qs ? `?${qs}` : ''}`);
     },
     [navigate, searchParams]
   );

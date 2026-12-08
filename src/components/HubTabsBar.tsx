@@ -8,27 +8,13 @@ export type TopologyTab = 'service-map' | 'dependencies';
 
 export function MonitoringTabs({ active }: { active: MonitoringTab }) {
   const navigate = useAppNavigate();
-  const navigateTab = (path: string) =>
-    navigate(path, undefined, {
-      viewTransition: !window.matchMedia('(prefers-reduced-motion: reduce)').matches,
-    });
 
   return (
     <TabsBar>
-      <Tab
-        label="Services"
-        icon="apps"
-        active={active === 'services'}
-        onChangeTab={() => navigateTab(ROUTES.Services)}
-      />
-      <Tab label="Jobs" icon="calendar-alt" active={active === 'jobs'} onChangeTab={() => navigateTab(ROUTES.Jobs)} />
-      <Tab
-        label="Capacity"
-        icon="cube"
-        active={active === 'capacity'}
-        onChangeTab={() => navigateTab(ROUTES.Capacity)}
-      />
-      <Tab label="SLOs" icon="shield" active={active === 'slos'} onChangeTab={() => navigateTab(ROUTES.SLOs)} />
+      <Tab label="Services" icon="apps" active={active === 'services'} onChangeTab={() => navigate(ROUTES.Services)} />
+      <Tab label="Jobs" icon="calendar-alt" active={active === 'jobs'} onChangeTab={() => navigate(ROUTES.Jobs)} />
+      <Tab label="Capacity" icon="cube" active={active === 'capacity'} onChangeTab={() => navigate(ROUTES.Capacity)} />
+      <Tab label="SLOs" icon="shield" active={active === 'slos'} onChangeTab={() => navigate(ROUTES.SLOs)} />
     </TabsBar>
   );
 }

@@ -41,6 +41,7 @@ import { useAppNavigate, sanitizeParam } from '../utils/navigation';
 import { hasAlertRoutingContext } from '../utils/alertRouting';
 import { extractEnvironmentOptions } from '../utils/options';
 import { useUrlParams } from '../utils/useUrlState';
+import { useMonitoringPageTransition } from '../utils/useMonitoringPageTransition';
 import {
   BurnWindow,
   computeSlo,
@@ -170,6 +171,7 @@ function ExpandedSliChart({
 
 function SlosPage() {
   const styles = useStyles2(getStyles);
+  const transitionRef = useMonitoringPageTransition<HTMLDivElement>();
   const theme = useTheme2();
   const appNavigate = useAppNavigate();
   const [searchParams] = useSearchParams();
@@ -286,7 +288,7 @@ function SlosPage() {
 
   return (
     <PluginPage layout={PageLayoutType.Canvas}>
-      <Stack direction="column" gap={2}>
+      <Stack direction="column" gap={2} ref={transitionRef}>
         <MonitoringTabs active="slos" />
 
         <div className={styles.header}>
