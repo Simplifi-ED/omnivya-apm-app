@@ -45,6 +45,7 @@ import { useFetch } from '../utils/useFetch';
 import { HeaderTimeControls } from '../components/HeaderTimeControls';
 import { EfficiencyCards } from './capacity/EfficiencyCards';
 import { PredictChartPanel } from './capacity/PredictChartPanel';
+import { useMonitoringPageTransition } from '../utils/useMonitoringPageTransition';
 
 type CapTab = 'overview' | 'namespaces' | 'nodes' | 'rightsizing';
 
@@ -169,6 +170,7 @@ function UsageBarCell({ ratio }: { ratio?: number }) {
 
 function Capacity() {
   const styles = useStyles2(getStyles);
+  const transitionRef = useMonitoringPageTransition<HTMLDivElement>();
   const appNavigate = useAppNavigate();
   const updateParams = useUrlParams();
   const { from, to, fromMs, toMs, refresh } = useTimeRange();
@@ -735,7 +737,7 @@ function Capacity() {
 
   return (
     <PluginPage>
-      <Stack direction="column" gap={2}>
+      <Stack direction="column" gap={2} ref={transitionRef}>
         <MonitoringTabs active="capacity" />
         <Stack direction="row" justifyContent="space-between" alignItems="center" wrap="wrap" gap={2}>
           <Stack direction="row" gap={1.5} alignItems="center" wrap="wrap">

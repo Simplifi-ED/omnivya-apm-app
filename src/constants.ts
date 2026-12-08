@@ -4,8 +4,11 @@ export const PLUGIN_BASE_URL = `/a/${pluginJson.id}`;
 
 export enum ROUTES {
   Services = 'services',
+  Frontend = 'frontend',
+  FrontendApp = 'frontend/:namespace/:service',
   Jobs = 'jobs',
   Capacity = 'capacity',
+  SLOs = 'slos',
   ServiceMap = 'service-map',
   Favorites = 'favorites',
   OpsStatus = 'ops',

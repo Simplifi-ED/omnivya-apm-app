@@ -120,6 +120,8 @@ type ClickHouseQueryOptions struct {
 	// SkipLimitEnforcement is for health probes that must not rewrite SQL
 	// (e.g. SELECT 1). Prefer leaving this false for all data queries.
 	SkipLimitEnforcement bool
+	// MaxResponseBytes overrides clickHouseMaxResponseBytes when positive.
+	MaxResponseBytes int64
 }
 
 // ClickHouseResult is a tabular view of one data frame from /api/ds/query.
@@ -229,7 +231,7 @@ func (c *ClickHouseClient) Query(ctx context.Context, rawSQL string, opts ClickH
 		"to", to.UTC().Format(time.RFC3339),
 	)
 
-	frames, err := c.execute(ctx, sql, from, to)
+	frames, err := c.execute(ctx, sql, from, to, opts.MaxResponseBytes)
 	if err != nil {
 		c.logger.Warn("ClickHouse query failed", "error", err, "sqlPreview", truncate(sql, 200))
 		return nil, err
@@ -259,7 +261,7 @@ func (c *ClickHouseClient) Ping(ctx context.Context) error {
 	return nil
 }
 
-func (c *ClickHouseClient) execute(ctx context.Context, rawSQL string, from, to time.Time) ([]chQueryFrame, error) {
+func (c *ClickHouseClient) execute(ctx context.Context, rawSQL string, from, to time.Time, maxResponseBytes int64) ([]chQueryFrame, error) {
 	body, err := json.Marshal(chQueryRequest{
 		From: strconv.FormatInt(from.UnixMilli(), 10),
 		To:   strconv.FormatInt(to.UnixMilli(), 10),
@@ -298,9 +300,16 @@ func (c *ClickHouseClient) execute(ctx context.Context, rawSQL string, from, to 
 	}
 	defer resp.Body.Close() //nolint:errcheck
 
-	raw, err := io.ReadAll(io.LimitReader(resp.Body, clickHouseMaxResponseBytes))
+	limit := int64(clickHouseMaxResponseBytes)
+	if maxResponseBytes > 0 {
+		limit = maxResponseBytes
+	}
+	raw, err := io.ReadAll(io.LimitReader(resp.Body, limit+1))
 	if err != nil {
 		return nil, fmt.Errorf("reading clickhouse ds query response: %w", err)
+	}
+	if int64(len(raw)) > limit {
+		return nil, fmt.Errorf("clickhouse ds query response exceeded %d bytes", limit)
 	}
 	if resp.StatusCode != http.StatusOK {
 		return nil, fmt.Errorf("clickhouse ds query returned %d: %s", resp.StatusCode, truncate(string(raw), 512))

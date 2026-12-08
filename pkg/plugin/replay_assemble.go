@@ -76,8 +76,6 @@ type AssembledReplay struct {
 	EventCount int `json:"eventCount"`
 	// Drops lists events that could not be reassembled.
 	Drops []ReplayDrop `json:"drops,omitempty"`
-	// Truncated is set when input was cut by a row or byte limit before assembly.
-	Truncated bool `json:"truncated,omitempty"`
 }
 
 type pendingReplayEvent struct {

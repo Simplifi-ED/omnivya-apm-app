@@ -35,6 +35,7 @@ import { useFavorites, serviceKey } from '../utils/useFavorites';
 import { BANNER_OWNERSHIP_COVERAGE, useDismissedBanner } from '../utils/dismissedBanners';
 import { createServiceSearchIndex, searchServices } from '../utils/serviceSearch';
 import { typographyFontSize } from '../utils/themeTypography';
+import { useMonitoringPageTransition } from '../utils/useMonitoringPageTransition';
 
 type SortField = 'name' | 'namespace' | 'environment' | 'p95Duration' | 'errorRate' | 'rate';
 type SortDir = 'asc' | 'desc';
@@ -61,6 +62,7 @@ function resolveInventoryRange(from: string, to: string): { from: string; to: st
 
 function ServiceInventory() {
   const styles = useStyles2(getStyles);
+  const transitionRef = useMonitoringPageTransition<HTMLDivElement>();
   const theme = useTheme2();
   const sc = sparklineColors(theme);
   const appNavigate = useAppNavigate();
@@ -353,7 +355,7 @@ function ServiceInventory() {
 
   return (
     <PluginPage>
-      <div className={styles.container}>
+      <div className={styles.container} ref={transitionRef}>
         <MonitoringTabs active="services" />
         {error && (
           <Alert severity="error" title="Error">

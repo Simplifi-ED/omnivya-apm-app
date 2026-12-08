@@ -24,7 +24,7 @@
 import { getBackendSrv } from '@grafana/runtime';
 import { lastValueFrom } from 'rxjs';
 import { otel } from '../../../otelconfig';
-import { sanitizeLabelValue } from '../../../utils/sanitize';
+import { chStringLiteral, sanitizeLabelValue } from '../../../utils/sanitize';
 import pluginJson from '../../../plugin.json';
 
 /** Selectable SLO targets, matching the panel's RadioButtonGroup. */
@@ -193,4 +193,194 @@ export async function fetchSloBurnTemplateUrl(opts: {
     })
   );
   return resp.data.url;
+}
+
+export interface FleetSloRow {
+  service: string;
+  namespace: string;
+  raw: SloRawMetrics;
+  failureEvents: number | null;
+}
+
+interface PromMatrixVectorResponse {
+  data?: {
+    result?: Array<{
+      metric?: Record<string, string>;
+      value?: [number, string];
+    }>;
+  };
+}
+
+async function promVectorByService(uid: string, query: string, timeSec: number): Promise<Map<string, number>> {
+  const params = new URLSearchParams({ query, time: String(timeSec) });
+  const resp = await lastValueFrom(
+    getBackendSrv().fetch<PromMatrixVectorResponse>({
+      url: `/api/datasources/uid/${encodeURIComponent(uid)}/resources/api/v1/query?${params.toString()}`,
+      method: 'GET',
+    })
+  );
+  const out = new Map<string, number>();
+  for (const item of resp.data?.data?.result ?? []) {
+    const svc = item.metric?.[otel.labels.serviceName] ?? '';
+    const ns = item.metric?.[otel.labels.serviceNamespace] ?? '';
+    const n = Number(item.value?.[1]);
+    if (svc && Number.isFinite(n)) {
+      out.set(`${ns}/${svc}`, n);
+    }
+  }
+  return out;
+}
+
+/**
+ * Fetch 28d fleet-wide SLO metrics grouped by (service_namespace, service_name)
+ * in three PromQL instant queries.
+ */
+export async function fetchFleetSloMetrics(uid: string, calls: string, environment?: string): Promise<FleetSloRow[]> {
+  const nowSec = Math.floor(Date.now() / 1000);
+  const svcLbl = otel.labels.serviceName;
+  const nsLbl = otel.labels.serviceNamespace;
+  const envSel = environment ? `${otel.labels.deploymentEnv}="${sanitizeLabelValue(environment)}"` : '';
+  const baseSel = envSel ? `${svcLbl}!="", ${envSel}` : `${svcLbl}!=""`;
+  const errSel = `${baseSel}, ${otel.labels.statusCode}="${otel.statusCodes.error}"`;
+  const groupBy = `by (${svcLbl}, ${nsLbl})`;
+
+  const errRatio28dQ = `(sum ${groupBy} (rate(${calls}{${errSel}}[28d])) or vector(0)) / sum ${groupBy} (rate(${calls}{${baseSel}}[28d]))`;
+  const total28dQ = `sum ${groupBy} (increase(${calls}{${baseSel}}[28d]))`;
+  const errRatio1hQ = `(sum ${groupBy} (rate(${calls}{${errSel}}[1h])) or vector(0)) / sum ${groupBy} (rate(${calls}{${baseSel}}[1h]))`;
+
+  const [err28d, tot28d, err1h] = await Promise.all([
+    promVectorByService(uid, errRatio28dQ, nowSec),
+    promVectorByService(uid, total28dQ, nowSec),
+    promVectorByService(uid, errRatio1hQ, nowSec),
+  ]);
+
+  const keys = new Set<string>([...tot28d.keys(), ...err28d.keys()]);
+  const rows: FleetSloRow[] = [];
+  keys.forEach((key) => {
+    const slash = key.indexOf('/');
+    const namespace = slash >= 0 ? key.slice(0, slash) : '';
+    const service = slash >= 0 ? key.slice(slash + 1) : key;
+    const errorRatio30d = err28d.get(key) ?? null;
+    const total30d = tot28d.get(key) ?? null;
+    const errorRatio1h = err1h.get(key) ?? null;
+    const failureEvents = errorRatio30d !== null && total30d !== null ? Math.round(errorRatio30d * total30d) : null;
+    rows.push({
+      service,
+      namespace,
+      raw: { errorRatio30d, total30d, errorRatio1h },
+      failureEvents,
+    });
+  });
+
+  return rows;
+}
+
+/**
+ * Fetch 28d fleet-wide SLO metrics from ClickHouse otel_traces when Prometheus is not configured.
+ */
+export async function fetchFleetSloClickHouse(clickHouseUid: string, environment?: string): Promise<FleetSloRow[]> {
+  const nowMs = Date.now();
+  const fromMs = nowMs - 28 * 24 * 60 * 60 * 1000;
+  const envFilter = environment
+    ? `AND ResourceAttributes['deployment.environment'] = ${chStringLiteral(environment)}`
+    : '';
+  const rawSql = `
+SELECT
+  ServiceName AS service,
+  ResourceAttributes['service.namespace'] AS namespace,
+  count() AS total28d,
+  countIf(StatusCode = 'STATUS_CODE_ERROR') AS errors28d,
+  countIf(Timestamp >= now() - INTERVAL 1 HOUR) AS total1h,
+  countIf(Timestamp >= now() - INTERVAL 1 HOUR AND StatusCode = 'STATUS_CODE_ERROR') AS errors1h
+FROM \`default\`.\`otel_traces\`
+WHERE SpanKind = 'SPAN_KIND_SERVER'
+  AND Timestamp >= fromUnixTimestamp64Milli(${fromMs})
+  AND Timestamp <= fromUnixTimestamp64Milli(${nowMs})
+  ${envFilter}
+GROUP BY service, namespace
+HAVING total28d > 0
+ORDER BY total28d DESC
+LIMIT 200`.trim();
+
+  const resp = await lastValueFrom(
+    getBackendSrv().fetch<any>({
+      url: '/api/ds/query',
+      method: 'POST',
+      data: {
+        from: String(fromMs),
+        to: String(nowMs),
+        queries: [
+          {
+            refId: 'A',
+            datasource: { uid: clickHouseUid, type: 'grafana-clickhouse-datasource' },
+            rawSql,
+            format: 1,
+            queryType: 'sql',
+          },
+        ],
+      },
+    })
+  );
+
+  const frame = resp.data?.results?.A?.frames?.[0];
+  const fields: Array<{ name: string }> = frame?.schema?.fields ?? [];
+  const cols: unknown[][] = frame?.data?.values ?? [];
+  const idx = (name: string) => fields.findIndex((f) => f.name === name);
+  const svcCol = cols[idx('service')] ?? [];
+  const nsCol = cols[idx('namespace')] ?? [];
+  const totCol = cols[idx('total28d')] ?? [];
+  const errCol = cols[idx('errors28d')] ?? [];
+  const tot1hCol = cols[idx('total1h')] ?? [];
+  const err1hCol = cols[idx('errors1h')] ?? [];
+
+  const rows: FleetSloRow[] = [];
+  for (let i = 0; i < svcCol.length; i++) {
+    const service = String(svcCol[i] ?? '').trim();
+    if (!service) {
+      continue;
+    }
+    const namespace = String(nsCol[i] ?? '').trim();
+    const total28d = Number(totCol[i] ?? 0);
+    const errors28d = Number(errCol[i] ?? 0);
+    const total1h = Number(tot1hCol[i] ?? 0);
+    const errors1h = Number(err1hCol[i] ?? 0);
+    rows.push({
+      service,
+      namespace,
+      raw: {
+        total30d: total28d,
+        errorRatio30d: total28d > 0 ? errors28d / total28d : null,
+        errorRatio1h: total1h > 0 ? errors1h / total1h : null,
+      },
+      failureEvents: errors28d,
+    });
+  }
+  return rows;
+}
+
+/** PromQL expression for the 28-day SLI percentage time series. */
+export function sliSeriesPromExpr(calls: string, service: string, namespace: string, environment?: string): string {
+  const sel = sloSelector(service, namespace, environment);
+  const err = `${sel}, ${otel.labels.statusCode}="${otel.statusCodes.error}"`;
+  return `(1 - ((sum(rate(${calls}{${err}}[$__rate_interval])) or vector(0)) / sum(rate(${calls}{${sel}}[$__rate_interval])))) * 100`;
+}
+
+/** ClickHouse SQL for the 28-day SLI percentage time series. */
+export function sliSeriesClickHouseSql(service: string, namespace: string, environment?: string): string {
+  const nsClause = namespace ? `AND ResourceAttributes['service.namespace'] = ${chStringLiteral(namespace)}` : '';
+  const envClause = environment
+    ? `AND ResourceAttributes['deployment.environment'] = ${chStringLiteral(environment)}`
+    : '';
+  return `
+SELECT
+  $__timeInterval(Timestamp) AS time,
+  (1 - (countIf(StatusCode = 'STATUS_CODE_ERROR') / count())) * 100 AS sli
+FROM \`default\`.\`otel_traces\`
+WHERE ServiceName = ${chStringLiteral(service)}
+  AND SpanKind = 'SPAN_KIND_SERVER'
+  ${nsClause}
+  ${envClause}
+  AND $__timeFilter(Timestamp)
+GROUP BY time
+ORDER BY time`.trim();
 }

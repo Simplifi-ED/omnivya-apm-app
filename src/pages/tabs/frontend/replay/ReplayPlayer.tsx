@@ -1,10 +1,3 @@
-/**
- * rrweb replay player (#58/#67) — HEAVY MODULE, never import statically.
- *
- * Loaded only through the guarded dynamic import in LazyReplayPlayer.tsx so
- * @grafana/rrweb-replay (and its CSS) land in a separate content-hashed chunk
- * instead of the initial module.js bundle.
- */
 import React, { useEffect, useRef, useState } from 'react';
 import { Alert, Badge, Button, Icon, useStyles2 } from '@grafana/ui';
 import { GrafanaTheme2 } from '@grafana/data';
@@ -14,7 +7,7 @@ import '@grafana/rrweb-replay/dist/style.css';
 import type { ReplayPlayerProps } from './types';
 import { typographyFontSize } from '../../../../utils/themeTypography';
 
-const FRAME_HEIGHT = 480;
+const FRAME_MAX_HEIGHT = 480;
 const SPEED_OPTIONS = [1, 2, 4, 8] as const;
 
 function formatDurationMs(ms: number): string {
@@ -28,8 +21,12 @@ function scaleWrapper(replayer: Replayer, container: HTMLElement, dim: { width: 
   if (!dim.width || !dim.height) {
     return;
   }
-  const availWidth = container.clientWidth || 800;
-  const scale = Math.min(availWidth / dim.width, FRAME_HEIGHT / dim.height, 1);
+
+  const scale = Math.min(
+    (container.clientWidth || 800) / dim.width,
+    (container.clientHeight || FRAME_MAX_HEIGHT) / dim.height,
+    1
+  );
   replayer.wrapper.style.transform = `scale(${scale}) translate(-50%, -50%)`;
 }
 
@@ -38,8 +35,7 @@ export default function ReplayPlayer({ events, mode, seekToMs }: ReplayPlayerPro
   const frameRef = useRef<HTMLDivElement | null>(null);
   const replayerRef = useRef<Replayer | null>(null);
   const isSnapshot = mode === 'snapshot';
-  const hasEnoughEvents = events.length >= 2; // rrweb needs Meta + FullSnapshot at minimum
-
+  const hasEnoughEvents = events.length >= 2;
   const [playing, setPlaying] = useState(false);
   const [speed, setSpeed] = useState<number>(1);
   const [currentTime, setCurrentTime] = useState(0);
@@ -51,7 +47,7 @@ export default function ReplayPlayer({ events, mode, seekToMs }: ReplayPlayerPro
       return;
     }
 
-    const replayer = new Replayer(events as any, {
+    const replayer = new Replayer(events as ConstructorParameters<typeof Replayer>[0], {
       root: target,
       speed: 1,
       skipInactive: !isSnapshot,
@@ -70,9 +66,10 @@ export default function ReplayPlayer({ events, mode, seekToMs }: ReplayPlayerPro
       setCurrentTime(replayer.getMetaData().totalTime);
     });
 
-    // Seek (paused) to the requested absolute timestamp, or frame 0 for snapshots.
     const initialOffset =
-      !isSnapshot && seekToMs !== undefined && events.length > 0 ? Math.max(0, seekToMs - events[0].timestamp) : 0;
+      !isSnapshot && seekToMs !== undefined && events.length > 0
+        ? Math.min(Math.max(seekToMs, events[0].timestamp), events[events.length - 1].timestamp) - events[0].timestamp
+        : 0;
     replayer.pause(initialOffset);
     setCurrentTime(initialOffset);
     setPlaying(false);
@@ -84,7 +81,7 @@ export default function ReplayPlayer({ events, mode, seekToMs }: ReplayPlayerPro
         replayer.pause();
         replayer.destroy();
       } catch {
-        // Teardown after the drawer unmounted the DOM node — ignore.
+        // Teardown can race with the drawer removing the replay DOM.
       }
     };
   }, [events, isSnapshot, seekToMs, hasEnoughEvents]);
@@ -93,6 +90,7 @@ export default function ReplayPlayer({ events, mode, seekToMs }: ReplayPlayerPro
     if (!playing) {
       return;
     }
+
     let rafId = 0;
     const tick = () => {
       const replayer = replayerRef.current;
@@ -110,6 +108,7 @@ export default function ReplayPlayer({ events, mode, seekToMs }: ReplayPlayerPro
     if (!replayer) {
       return;
     }
+
     if (playing) {
       replayer.pause();
       setPlaying(false);
@@ -126,6 +125,7 @@ export default function ReplayPlayer({ events, mode, seekToMs }: ReplayPlayerPro
     if (!replayer) {
       return;
     }
+
     setCurrentTime(nextOffset);
     if (playing) {
       replayer.play(nextOffset);
@@ -135,9 +135,8 @@ export default function ReplayPlayer({ events, mode, seekToMs }: ReplayPlayerPro
   };
 
   const handleSpeed = (nextSpeed: number) => {
-    const replayer = replayerRef.current;
     setSpeed(nextSpeed);
-    replayer?.setConfig({ speed: nextSpeed });
+    replayerRef.current?.setConfig({ speed: nextSpeed });
   };
 
   if (!hasEnoughEvents) {
@@ -181,17 +180,18 @@ export default function ReplayPlayer({ events, mode, seekToMs }: ReplayPlayerPro
               min={0}
               max={Math.max(1, totalTime)}
               value={Math.min(currentTime, Math.max(1, totalTime))}
-              onChange={(e) => handleSeek(Number(e.currentTarget.value))}
+              onChange={(event) => handleSeek(Number(event.currentTarget.value))}
             />
-            <div className={styles.speeds}>
-              {SPEED_OPTIONS.map((opt) => (
+            <div className={styles.speeds} aria-label="Playback speed">
+              {SPEED_OPTIONS.map((option) => (
                 <Button
-                  key={opt}
+                  key={option}
                   size="sm"
-                  variant={speed === opt ? 'primary' : 'secondary'}
-                  onClick={() => handleSpeed(opt)}
+                  variant={speed === option ? 'primary' : 'secondary'}
+                  aria-label={`${option}x speed`}
+                  onClick={() => handleSpeed(option)}
                 >
-                  {opt}x
+                  {option}x
                 </Button>
               ))}
             </div>
@@ -207,10 +207,12 @@ const getStyles = (theme: GrafanaTheme2) => ({
     display: flex;
     flex-direction: column;
     gap: ${theme.spacing(1)};
+    min-width: 0;
   `,
   header: css`
     display: flex;
     align-items: center;
+    flex-wrap: wrap;
     gap: ${theme.spacing(1)};
   `,
   privacyNotice: css`
@@ -221,6 +223,7 @@ const getStyles = (theme: GrafanaTheme2) => ({
     gap: 4px;
   `,
   player: css`
+    min-width: 0;
     border: 1px solid ${theme.colors.border.weak};
     border-radius: ${theme.shape.radius.default};
     overflow: hidden;
@@ -231,7 +234,8 @@ const getStyles = (theme: GrafanaTheme2) => ({
   frame: css`
     position: relative;
     width: 100%;
-    height: ${FRAME_HEIGHT}px;
+    height: min(60vh, ${FRAME_MAX_HEIGHT}px);
+    min-height: 240px;
     overflow: hidden;
     .replayer-wrapper {
       position: relative;
@@ -242,29 +246,35 @@ const getStyles = (theme: GrafanaTheme2) => ({
       top: 50%;
     }
     .replayer-wrapper > iframe {
+      max-width: 100%;
       border: none;
     }
   `,
   controls: css`
     display: flex;
     align-items: center;
+    flex-wrap: wrap;
     gap: ${theme.spacing(1)};
     padding: ${theme.spacing(1)};
     border-top: 1px solid ${theme.colors.border.weak};
     background: ${theme.colors.background.secondary};
   `,
   time: css`
+    flex: 0 0 auto;
     font-variant-numeric: tabular-nums;
     font-size: ${typographyFontSize(theme, 'sm')};
     color: ${theme.colors.text.secondary};
     white-space: nowrap;
   `,
   scrubber: css`
-    flex: 1;
+    flex: 1 1 140px;
+    min-width: 100px;
     cursor: pointer;
   `,
   speeds: css`
     display: flex;
+    flex: 0 0 auto;
+    flex-wrap: wrap;
     gap: 4px;
   `,
 });

@@ -13,6 +13,7 @@ import { PropPicker } from '../../components/analytics/PropPicker';
 import { SqlPreviewButton } from '../../components/analytics/SqlPreviewButton';
 import { PanelSkeleton } from '../../components/Skeleton';
 import { AnalyticsTable } from '../../components/analytics/AnalyticsTable';
+import { formatEventTimestamp, parseTimestampMs } from '../../components/analytics/analyticsFormatters';
 import { useCapabilities, getAnalytics } from '../../utils/capabilities';
 import { useFetch } from '../../utils/useFetch';
 import { toTimeRange, useTimeRange } from '../../utils/timeRange';
@@ -96,27 +97,30 @@ function TrendsPage({ embedded = false }: { embedded?: boolean }) {
     if (!data || data.rows.length === 0 || viewMode === 'table') {
       return null;
     }
-    const grouped = new Map<string, { t: number[]; v: number[] }>();
+    const grouped = new Map<string, Array<{ t: number; v: number }>>();
     for (const row of data.rows) {
+      const ts = parseTimestampMs(row[1]);
+      if (ts === null) {
+        continue;
+      }
       const seriesName = String(row[0] ?? primaryEvent);
-      const ts = new Date(String(row[1])).getTime();
       const bd = String(row[2] ?? '');
       const val = Number(row[3] ?? 0);
       const label = bd ? `${seriesName} (${bd})` : seriesName;
-      const bucket = grouped.get(label) ?? { t: [], v: [] };
-      bucket.t.push(ts);
-      bucket.v.push(val);
+      const bucket = grouped.get(label) ?? [];
+      bucket.push({ t: ts, v: val });
       grouped.set(label, bucket);
     }
-    const frames = [...grouped.entries()].map(([name, pts]) =>
-      toDataFrame({
+    const frames = [...grouped.entries()].map(([name, pts]) => {
+      pts.sort((a, b) => a.t - b.t);
+      return toDataFrame({
         name,
         fields: [
-          { name: 'Time', type: FieldType.time, values: pts.t },
-          { name: name, type: FieldType.number, values: pts.v },
+          { name: 'Time', type: FieldType.time, values: pts.map((p) => p.t) },
+          { name: name, type: FieldType.number, values: pts.map((p) => p.v) },
         ],
-      })
-    );
+      });
+    });
     const dataNode = new SceneDataNode({
       data: {
         state: LoadingState.Done,
@@ -167,13 +171,17 @@ function TrendsPage({ embedded = false }: { embedded?: boolean }) {
             )}
           </div>
           <Stack direction="column" gap={1}>
-            <EventPicker value={spec.event} onChange={(ev) => updateSeries(idx, { event: ev })} width={28} />
-            <Combobox
-              options={[...MATH_OPTIONS]}
-              value={spec.math}
-              onChange={(v) => updateSeries(idx, { math: (v?.value as TrendSeriesSpec['math']) ?? 'total' })}
-              width={28}
-            />
+            <Field label="Event" className={styles.compactField}>
+              <EventPicker value={spec.event} onChange={(ev) => updateSeries(idx, { event: ev })} width={28} />
+            </Field>
+            <Field label="Metric" className={styles.compactField}>
+              <Combobox
+                options={[...MATH_OPTIONS]}
+                value={spec.math}
+                onChange={(v) => updateSeries(idx, { math: (v?.value as TrendSeriesSpec['math']) ?? 'total' })}
+                width={28}
+              />
+            </Field>
           </Stack>
         </div>
       ))}
@@ -258,8 +266,9 @@ function TrendsPage({ embedded = false }: { embedded?: boolean }) {
                 rows={data.rows}
                 columns={data.columns.map((col, idx) => ({
                   id: col,
-                  label: col,
-                  render: (row: unknown[]) => String(row[idx] ?? ''),
+                  label: col === 't' ? 'Time' : col,
+                  render: (row: unknown[]) =>
+                    col === 't' ? formatEventTimestamp(row[idx]).label : String(row[idx] ?? ''),
                 }))}
                 keyField={(row: unknown[]) => `${row[0]}-${row[1]}-${row[2]}`}
               />

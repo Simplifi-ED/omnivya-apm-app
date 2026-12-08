@@ -55,6 +55,14 @@
     },
     {
       "type": "page",
+      "name": "Frontend",
+      "path": "/a/omnivya-apm-app/frontend",
+      "icon": "monitor",
+      "addToNav": true,
+      "role": "Viewer"
+    },
+    {
+      "type": "page",
       "name": "Status",
       "path": "/a/omnivya-apm-app/ops",
       "icon": "monitor",

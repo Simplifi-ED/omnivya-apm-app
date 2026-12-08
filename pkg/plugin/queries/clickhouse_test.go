@@ -295,3 +295,34 @@ func TestClickHouseConfiguredUIDGate(t *testing.T) {
 		t.Fatal("unexpected match")
 	}
 }
+
+func TestClickHouseClient_MaxResponseBytes(t *testing.T) {
+	payload := `{"results":{"A":{"frames":[{"schema":{"fields":[{"name":"x"}]},"data":{"values":[["` + strings.Repeat("a", 256) + `"]]}}]}}}`
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		_, _ = w.Write([]byte(payload))
+	}))
+	defer srv.Close()
+
+	c := NewClickHouseClient(srv.URL, "tok", "ch")
+	now := time.Now()
+	_, err := c.Query(context.Background(), "SELECT x FROM t", ClickHouseQueryOptions{
+		From:             now.Add(-time.Hour),
+		To:               now,
+		MaxResponseBytes: 128,
+	})
+	if err == nil || !strings.Contains(err.Error(), "exceeded 128 bytes") {
+		t.Fatalf("expected size limit error, got %v", err)
+	}
+
+	res, err := c.Query(context.Background(), "SELECT x FROM t", ClickHouseQueryOptions{
+		From:             now.Add(-time.Hour),
+		To:               now,
+		MaxResponseBytes: 1024,
+	})
+	if err != nil {
+		t.Fatalf("unexpected error with higher cap: %v", err)
+	}
+	if res.RowCount() != 1 {
+		t.Fatalf("expected 1 row, got %d", res.RowCount())
+	}
+}

@@ -86,4 +86,31 @@ describe('TrendsPage', () => {
     fireEvent.click(screen.getByText('Table'));
     expect(await screen.findByText('42')).toBeInTheDocument();
   });
+
+  it('parses numeric ClickHouse epoch timestamps into ms for SceneDataNode', () => {
+    mockUseFetch.mockReturnValue({
+      data: {
+        columns: ['series', 't', 'breakdown', 'v'],
+        rows: [
+          ['page_viewed', 1796256000000, '', 42],
+          ['page_viewed', 1796342400, '', 58],
+        ],
+        meta: { query_ms: 2, rows_scanned: 100 },
+      },
+      loading: false,
+      error: null,
+      refetch: jest.fn(),
+    });
+
+    render(
+      <MemoryRouter>
+        <TrendsPage embedded />
+      </MemoryRouter>
+    );
+
+    const { SceneDataNode } = jest.requireMock('@grafana/scenes');
+    const lastCall = SceneDataNode.mock.calls.at(-1)?.[0];
+    const timeValues = lastCall?.data?.series?.[0]?.fields?.[0]?.values;
+    expect(timeValues).toEqual([1796256000000, 1796342400000]);
+  });
 });

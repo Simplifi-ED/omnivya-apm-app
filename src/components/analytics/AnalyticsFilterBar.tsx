@@ -11,6 +11,7 @@ import { sanitizeParam } from '../../utils/navigation';
 export interface AnalyticsFilterBarProps {
   onRefresh?: () => void;
   isLoading?: boolean;
+  showTimeControls?: boolean;
   children?: React.ReactNode;
 }
 
@@ -54,7 +55,12 @@ export function useAnalyticsGlobalFilters(): {
   return { environment, platform, filters };
 }
 
-export function AnalyticsFilterBar({ onRefresh, isLoading, children }: AnalyticsFilterBarProps) {
+export function AnalyticsFilterBar({
+  onRefresh,
+  isLoading,
+  showTimeControls = true,
+  children,
+}: AnalyticsFilterBarProps) {
   const { caps } = useCapabilities();
   const setUrlParams = useUrlParams();
   const { environment, platform, filters } = useAnalyticsGlobalFilters();
@@ -87,7 +93,7 @@ export function AnalyticsFilterBar({ onRefresh, isLoading, children }: Analytics
         onChange={(v) => setUrlParams({ platform: v || null }, { replace: true })}
       />
       <PropFilterEditor filters={filters} onChange={onFiltersChange} />
-      <HeaderTimeControls onRefresh={onRefresh} isLoading={isLoading} />
+      {showTimeControls && <HeaderTimeControls onRefresh={onRefresh} isLoading={isLoading} />}
       {children}
     </Stack>
   );

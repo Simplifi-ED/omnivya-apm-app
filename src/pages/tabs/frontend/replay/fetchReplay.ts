@@ -36,6 +36,10 @@ export interface ReplayQueryOptions {
   sessionId: string;
   fromMs: number;
   toMs: number;
+  /** Epoch-ms to anchor the replay window on; defaults to fromMs. */
+  anchorMs?: number;
+  /** Ignore snapshots at or before this time so forward navigation advances. */
+  minSnapshotMs?: number;
   environment?: string;
   /**
    * Loki datasource UID — only used when the ClickHouse-backed backend reports
@@ -47,12 +51,20 @@ export interface ReplayQueryOptions {
 }
 
 export interface ReplayData {
-  /** All rrweb events for the session, ordered by timestamp. */
+  /** rrweb events in the returned window, ordered by timestamp. */
   events: ReplayEventWithTime[];
   mode: ReplayMode;
   chunkCount: number;
-  /** True when the backend hit a row/size cap. */
-  truncated?: boolean;
+  /** First event time in the returned window (epoch-ms). */
+  windowFromMs: number;
+  /** Last event time in the returned window (epoch-ms). */
+  windowToMs: number;
+  /** FullSnapshot the window renders from, when one was found. */
+  snapshotMs: number;
+  /** Anchor for the next window when `hasMore` is true. */
+  nextAnchorMs?: number;
+  /** True when replay rows exist after `windowToMs`. */
+  hasMore: boolean;
 }
 
 export interface ReplayProbeResult {
@@ -60,6 +72,7 @@ export interface ReplayProbeResult {
   /** "recording" wins when a session has both snapshot and recording chunks. */
   mode: ReplayMode | null;
   chunkCount: number;
+  firstMs?: number;
 }
 
 const RESOURCES_BASE = `/api/plugins/${pluginJson.id}/resources`;
@@ -142,6 +155,7 @@ interface BackendProbeResponse {
   hasChunks?: boolean;
   mode?: ReplayMode | '';
   chunkCount?: number;
+  firstMs?: number;
   unavailable?: boolean;
   error?: string;
 }
@@ -151,7 +165,11 @@ interface BackendReplayResponse {
   mode?: ReplayMode;
   chunkCount?: number;
   eventCount?: number;
-  truncated?: boolean;
+  windowFromMs?: number;
+  windowToMs?: number;
+  snapshotMs?: number;
+  nextAnchorMs?: number;
+  hasMore?: boolean;
   unavailable?: boolean;
   error?: string;
 }
@@ -172,6 +190,12 @@ async function fetchBackendProbe(opts: ReplayQueryOptions): Promise<BackendProbe
 
 async function fetchBackendReplay(opts: ReplayQueryOptions): Promise<BackendReplayResponse> {
   const params: Record<string, string> = { ...timeParams(opts.fromMs, opts.toMs) };
+  if (opts.anchorMs !== undefined) {
+    params.anchorMs = String(Math.floor(opts.anchorMs));
+  }
+  if (opts.minSnapshotMs !== undefined) {
+    params.minSnapshotMs = String(Math.floor(opts.minSnapshotMs));
+  }
   if (opts.environment) {
     params.environment = opts.environment;
   }
@@ -185,7 +209,7 @@ async function fetchBackendReplay(opts: ReplayQueryOptions): Promise<BackendRepl
 }
 
 /**
- * Fetch and reassemble all replay events for a session.
+ * Fetch one anchored window of replay events for a session.
  * Returns null when the session has no recording data in the range.
  */
 export async function fetchReplay(opts: ReplayQueryOptions): Promise<ReplayData | null> {
@@ -194,14 +218,18 @@ export async function fetchReplay(opts: ReplayQueryOptions): Promise<ReplayData 
     if (backend.error && !(backend.events && backend.events.length > 0)) {
       throw new Error(backend.error);
     }
-    if (!backend.events || backend.events.length === 0) {
+    if ((!backend.events || backend.events.length === 0) && !backend.hasMore) {
       return null;
     }
     return {
-      events: backend.events,
+      events: backend.events ?? [],
       mode: backend.mode === 'snapshot' ? 'snapshot' : 'recording',
-      chunkCount: backend.chunkCount ?? backend.eventCount ?? backend.events.length,
-      truncated: backend.truncated,
+      chunkCount: backend.chunkCount ?? backend.eventCount ?? backend.events?.length ?? 0,
+      windowFromMs: backend.windowFromMs ?? opts.fromMs,
+      windowToMs: backend.windowToMs ?? opts.toMs,
+      snapshotMs: backend.snapshotMs ?? 0,
+      nextAnchorMs: backend.nextAnchorMs,
+      hasMore: Boolean(backend.hasMore),
     };
   }
 
@@ -222,6 +250,7 @@ export async function probeReplay(opts: ReplayQueryOptions): Promise<ReplayProbe
       hasChunks: Boolean(backend.hasChunks),
       mode: backend.hasChunks ? (mode ?? 'recording') : null,
       chunkCount: Number(backend.chunkCount ?? 0),
+      firstMs: backend.firstMs,
     };
   }
 
@@ -290,6 +319,10 @@ async function fetchLokiReplay(opts: ReplayQueryOptions): Promise<ReplayData | n
     events,
     mode: chunks.some((c) => c.mode === 'recording') ? 'recording' : 'snapshot',
     chunkCount: decoded,
+    windowFromMs: opts.fromMs,
+    windowToMs: opts.toMs,
+    snapshotMs: 0,
+    hasMore: false,
   };
 }
 

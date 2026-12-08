@@ -120,6 +120,9 @@ it('fetches chunks on click and mounts the lazy player', async () => {
     ],
     mode: 'recording',
     chunkCount: 2,
+    windowFromMs: 1000,
+    windowToMs: 2000,
+    hasMore: false,
   });
   renderDrawer();
 

@@ -200,6 +200,15 @@ describe('ServiceInventory — Favorites', () => {
     expect(myAppsBtn).toHaveTextContent('My Apps (1)');
   });
 
+  it('keeps My Apps as a Services filter instead of a separate tab', async () => {
+    renderInventory('/services?favorites=true');
+
+    expect(await screen.findByRole('tab', { name: 'Services' })).toBeInTheDocument();
+    expect(screen.queryByRole('tab', { name: 'My Apps' })).not.toBeInTheDocument();
+    await screen.findByText(/No favorites yet/i);
+    expect(screen.getByRole('button', { name: /^My Apps/ })).toBeInTheDocument();
+  });
+
   it('My Apps filter shows only favorited services', async () => {
     activeStore.toggle('team-b/payment');
     renderInventory('/services?favorites=true');
