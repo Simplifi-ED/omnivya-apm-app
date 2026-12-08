@@ -16,6 +16,7 @@ import { usePluginDatasources } from '../utils/datasources';
 import { buildLokiExploreUrl } from '../utils/explore';
 import { createServiceSearchIndex, searchServices } from '../utils/serviceSearch';
 import { typographyFontSize } from '../utils/themeTypography';
+import { useMonitoringPageTransition } from '../utils/useMonitoringPageTransition';
 
 type SortField = 'name' | 'namespace' | 'cluster' | 'schedule' | 'lastRun' | 'nextRun' | 'streak';
 type SortDir = 'asc' | 'desc';
@@ -116,6 +117,7 @@ function SortTh({
 }
 
 function JobsInventory() {
+  const transitionRef = useMonitoringPageTransition<HTMLDivElement>();
   const styles = useStyles2(getStyles);
   const appNavigate = useAppNavigate();
   const { from, fromMs, toMs, refresh: refreshTimeRange } = useTimeRange();
@@ -253,7 +255,7 @@ function JobsInventory() {
 
   return (
     <PluginPage>
-      <div className={styles.container}>
+      <div className={styles.container} ref={transitionRef}>
         <MonitoringTabs active="jobs" />
         <DataState
           loading={loading}

@@ -14,7 +14,9 @@ import {
   SceneReactObject,
   PanelBuilders,
 } from '@grafana/scenes';
-import { ThresholdsMode, GraphThresholdsStyleMode } from '@grafana/schema';
+import { GraphDrawStyle, ThresholdsMode, GraphThresholdsStyleMode } from '@grafana/schema';
+import { LinkButton } from '@grafana/ui';
+import { buildExploreUrl } from '../../../utils/explore';
 
 import { otel } from '../../../otelconfig';
 import { VITAL_THRESHOLDS, CWV_BUCKET_BOUNDARIES, type VitalKey } from './constants';
@@ -166,78 +168,181 @@ export function buildInsightsSection(ctx: FrontendSceneContext): SceneFlexLayout
   });
 }
 
-// ---------------------------------------------------------------------------
-// Section 2: Web Vitals Trends (p75 timeseries from Mimir histograms)
-// ---------------------------------------------------------------------------
-
-/** Web Vitals p75 trends: TTFB → FCP → LCP + INP + CLS. */
-export function buildTrendsSection(ctx: FrontendSceneContext): SceneFlexLayout {
+/**
+ * Page Loads & Errors bar chart matching Grafana Cloud Frontend Observability.
+ */
+export function buildPageLoadsAndErrorsSection(ctx: FrontendSceneContext): SceneFlexLayout {
   const { metricsDs, svcFilter, ah } = ctx;
 
-  const pageLoadVitalsQ = new SceneQueryRunner({
+  const pageLoadsExpr = `sum(increase(${ah.pageLoads}{${svcFilter}}[$__rate_interval]))`;
+  const errorsExpr = `sum(increase(${ah.errors}{${svcFilter}}[$__rate_interval]))`;
+
+  const q = new SceneQueryRunner({
     datasource: { uid: metricsDs.uid, type: 'prometheus' },
     queries: [
-      {
-        refId: 'A',
-        expr: `histogram_quantile(0.75, sum(rate(${ah.ttfb}_bucket{${svcFilter}}[$__rate_interval])) by (le))`,
-        legendFormat: 'TTFB',
-      },
-      {
-        refId: 'B',
-        expr: `histogram_quantile(0.75, sum(rate(${ah.fcp}_bucket{${svcFilter}}[$__rate_interval])) by (le))`,
-        legendFormat: 'FCP',
-      },
-      {
-        refId: 'C',
-        expr: `histogram_quantile(0.75, sum(rate(${ah.lcp}_bucket{${svcFilter}}[$__rate_interval])) by (le))`,
-        legendFormat: 'LCP',
-      },
+      { refId: 'A', expr: pageLoadsExpr, legendFormat: 'Page Loads' },
+      { refId: 'B', expr: errorsExpr, legendFormat: 'JS Errors' },
     ],
   });
-  const inpTrendQ = makePromQuery(
-    metricsDs,
-    `histogram_quantile(0.75, sum(rate(${ah.inp}_bucket{${svcFilter}}[$__rate_interval])) by (le))`,
-    'INP'
-  );
-  const clsTrendQ = makePromQuery(
-    metricsDs,
-    `histogram_quantile(0.75, sum(rate(${ah.cls}_bucket{${svcFilter}}[$__rate_interval])) by (le))`,
-    'CLS'
-  );
+
+  const exploreUrl = buildExploreUrl({
+    datasourceUid: metricsDs.uid,
+    queries: [
+      { refId: 'A', expr: pageLoadsExpr, legendFormat: 'Page Loads' },
+      { refId: 'B', expr: errorsExpr, legendFormat: 'JS Errors' },
+    ],
+  });
 
   return new SceneFlexLayout({
     direction: 'row',
     children: [
       new SceneFlexItem({
-        minHeight: 200,
+        minHeight: 220,
         body: PanelBuilders.timeseries()
-          .setTitle('Page Load Vitals (p75)')
+          .setTitle('Page Loads & Errors')
+          .setDescription('Page load volume and JavaScript errors over time')
+          .setData(q)
+          .setUnit('short')
+          .setCustomFieldConfig('drawStyle', GraphDrawStyle.Bars)
+          .setCustomFieldConfig('fillOpacity', 85)
+          .setOverrides((b) => {
+            b.matchFieldsWithName('Page Loads').overrideColor({ mode: 'fixed', fixedColor: 'blue' });
+            b.matchFieldsWithName('JS Errors').overrideColor({ mode: 'fixed', fixedColor: 'red' });
+          })
+          .setHeaderActions(
+            React.createElement(
+              LinkButton,
+              {
+                href: exploreUrl,
+                size: 'sm',
+                variant: 'secondary',
+                icon: 'compass',
+                'aria-label': 'Explore Page Loads & Errors',
+              },
+              'Explore'
+            )
+          )
+          .build(),
+      }),
+    ],
+  });
+}
+
+// ---------------------------------------------------------------------------
+// Section 2: Web Vitals Trends (p75 timeseries from Mimir histograms)
+// ---------------------------------------------------------------------------
+
+/** Web Vitals p75 trends: Page Load (TTFB, FCP, LCP) + CLS + INP. */
+export function buildTrendsSection(ctx: FrontendSceneContext): SceneFlexLayout {
+  const { metricsDs, svcFilter, ah } = ctx;
+
+  const ttfbExpr = `histogram_quantile(0.75, sum(rate(${ah.ttfb}_bucket{${svcFilter}}[$__rate_interval])) by (le))`;
+  const fcpExpr = `histogram_quantile(0.75, sum(rate(${ah.fcp}_bucket{${svcFilter}}[$__rate_interval])) by (le))`;
+  const lcpExpr = `histogram_quantile(0.75, sum(rate(${ah.lcp}_bucket{${svcFilter}}[$__rate_interval])) by (le))`;
+  const inpExpr = `histogram_quantile(0.75, sum(rate(${ah.inp}_bucket{${svcFilter}}[$__rate_interval])) by (le))`;
+  const clsExpr = `histogram_quantile(0.75, sum(rate(${ah.cls}_bucket{${svcFilter}}[$__rate_interval])) by (le))`;
+
+  const pageLoadVitalsQ = new SceneQueryRunner({
+    datasource: { uid: metricsDs.uid, type: 'prometheus' },
+    queries: [
+      { refId: 'A', expr: ttfbExpr, legendFormat: 'TTFB' },
+      { refId: 'B', expr: fcpExpr, legendFormat: 'FCP' },
+      { refId: 'C', expr: lcpExpr, legendFormat: 'LCP' },
+    ],
+  });
+  const inpTrendQ = makePromQuery(metricsDs, inpExpr, 'INP');
+  const clsTrendQ = makePromQuery(metricsDs, clsExpr, 'CLS');
+
+  const pageLoadExplore = buildExploreUrl({
+    datasourceUid: metricsDs.uid,
+    queries: [
+      { refId: 'A', expr: ttfbExpr, legendFormat: 'TTFB' },
+      { refId: 'B', expr: fcpExpr, legendFormat: 'FCP' },
+      { refId: 'C', expr: lcpExpr, legendFormat: 'LCP' },
+    ],
+  });
+  const clsExplore = buildExploreUrl({
+    datasourceUid: metricsDs.uid,
+    queries: [{ refId: 'A', expr: clsExpr, legendFormat: 'CLS' }],
+  });
+  const inpExplore = buildExploreUrl({
+    datasourceUid: metricsDs.uid,
+    queries: [{ refId: 'A', expr: inpExpr, legendFormat: 'INP' }],
+  });
+
+  return new SceneFlexLayout({
+    direction: 'row',
+    children: [
+      new SceneFlexItem({
+        minHeight: 220,
+        body: PanelBuilders.timeseries()
+          .setTitle('Page Load (TTFB, FCP, LCP) - p75')
           .setDescription('How fast pages load: Time to First Byte → First Contentful Paint → Largest Contentful Paint')
           .setData(pageLoadVitalsQ)
           .setUnit('ms')
+          .setCustomFieldConfig('fillOpacity', 0)
+          .setCustomFieldConfig('lineWidth', 1.5)
+          .setOverrides((b) => {
+            b.matchFieldsWithName('TTFB').overrideColor({ mode: 'fixed', fixedColor: 'purple' });
+            b.matchFieldsWithName('FCP').overrideColor({ mode: 'fixed', fixedColor: 'blue' });
+            b.matchFieldsWithName('LCP').overrideColor({ mode: 'fixed', fixedColor: 'light-blue' });
+          })
+          .setHeaderActions(
+            React.createElement(
+              LinkButton,
+              {
+                href: pageLoadExplore,
+                size: 'sm',
+                variant: 'secondary',
+                icon: 'compass',
+                'aria-label': 'Explore Page Load Vitals',
+              },
+              'Explore'
+            )
+          )
           .build(),
       }),
       new SceneFlexItem({
-        minHeight: 200,
+        minHeight: 220,
         body: PanelBuilders.timeseries()
-          .setTitle('Interactivity (INP p75)')
-          .setDescription('How fast the page responds to user clicks and key presses')
-          .setData(inpTrendQ)
-          .setUnit('ms')
-          .setCustomFieldConfig('thresholdsStyle', { mode: GraphThresholdsStyleMode.Area })
-          .setThresholds({ mode: ThresholdsMode.Absolute, steps: VITAL_THRESHOLDS.inp })
-          .build(),
-      }),
-      new SceneFlexItem({
-        minHeight: 200,
-        body: PanelBuilders.timeseries()
-          .setTitle('Layout Stability (CLS p75)')
+          .setTitle('Cumulative Layout Shift (CLS) - p75')
           .setDescription('How much the page layout shifts unexpectedly while loading (lower is better)')
           .setData(clsTrendQ)
           .setUnit('none')
           .setDecimals(3)
-          .setCustomFieldConfig('thresholdsStyle', { mode: GraphThresholdsStyleMode.Area })
+          .setCustomFieldConfig('fillOpacity', 0)
+          .setCustomFieldConfig('lineWidth', 1.5)
+          .setColor({ mode: 'fixed', fixedColor: 'purple' })
+          .setCustomFieldConfig('thresholdsStyle', { mode: GraphThresholdsStyleMode.Dashed })
           .setThresholds({ mode: ThresholdsMode.Absolute, steps: VITAL_THRESHOLDS.cls })
+          .setHeaderActions(
+            React.createElement(
+              LinkButton,
+              { href: clsExplore, size: 'sm', variant: 'secondary', icon: 'compass', 'aria-label': 'Explore CLS' },
+              'Explore'
+            )
+          )
+          .build(),
+      }),
+      new SceneFlexItem({
+        minHeight: 220,
+        body: PanelBuilders.timeseries()
+          .setTitle('Input Response time (INP) - p75')
+          .setDescription('How fast the page responds to user clicks and key presses')
+          .setData(inpTrendQ)
+          .setUnit('ms')
+          .setCustomFieldConfig('fillOpacity', 0)
+          .setCustomFieldConfig('lineWidth', 1.5)
+          .setColor({ mode: 'fixed', fixedColor: 'purple' })
+          .setCustomFieldConfig('thresholdsStyle', { mode: GraphThresholdsStyleMode.Dashed })
+          .setThresholds({ mode: ThresholdsMode.Absolute, steps: VITAL_THRESHOLDS.inp })
+          .setHeaderActions(
+            React.createElement(
+              LinkButton,
+              { href: inpExplore, size: 'sm', variant: 'secondary', icon: 'compass', 'aria-label': 'Explore INP' },
+              'Explore'
+            )
+          )
           .build(),
       }),
     ],

@@ -1,6 +1,6 @@
 import React, { useCallback } from 'react';
-import { InlineField, Stack } from '@grafana/ui';
-import { useTimeRange } from '../utils/timeRange';
+import { Stack } from '@grafana/ui';
+import { persistTimeRange, useTimeRange } from '../utils/timeRange';
 import { useUrlParams } from '../utils/useUrlState';
 import { AppTimeRangePicker } from './AppTimeRangePicker';
 import { RefreshControl } from './RefreshControl';
@@ -38,6 +38,7 @@ export function HeaderTimeControls({ onRefresh, defaultRefresh, isLoading }: Hea
 
   const onChange = useCallback(
     (nextFrom: string, nextTo: string) => {
+      persistTimeRange(nextFrom, nextTo);
       setParams({ from: nextFrom, to: nextTo });
     },
     [setParams]
@@ -45,12 +46,8 @@ export function HeaderTimeControls({ onRefresh, defaultRefresh, isLoading }: Hea
 
   return (
     <Stack direction="row" gap={1} alignItems="center" wrap="wrap" data-testid="header-time-controls">
-      <InlineField label="Time range" noMargin>
-        <AppTimeRangePicker from={from} to={to} fromMs={fromMs} toMs={toMs} onChange={onChange} />
-      </InlineField>
-      <InlineField label="Refresh" noMargin>
-        <RefreshControl onRefresh={onRefresh ?? refresh} defaultInterval={defaultRefresh} isLoading={isLoading} />
-      </InlineField>
+      <AppTimeRangePicker from={from} to={to} fromMs={fromMs} toMs={toMs} onChange={onChange} />
+      <RefreshControl onRefresh={onRefresh ?? refresh} defaultInterval={defaultRefresh} isLoading={isLoading} />
     </Stack>
   );
 }

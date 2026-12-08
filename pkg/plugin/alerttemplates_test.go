@@ -134,7 +134,7 @@ func TestHandleAlertTemplate(t *testing.T) {
 			wantExpr:       `histogram_quantile(0.75, sum by (le) (rate(loki_process_custom_faro_web_vitals_lcp_milliseconds_bucket{app_name="my-svc", env="prod-gcp"}[15m])))`,
 			wantName:       "LCP p75 above 2.5s – my-svc (prod-gcp)",
 			wantThreshold:  2500,
-			wantAnnotation: "/a/omnivya-apm-app/services/team-a/my-svc?environment=prod-gcp&tab=frontend",
+			wantAnnotation: "/a/omnivya-apm-app/frontend/team-a/my-svc?environment=prod-gcp",
 		},
 		{
 			name:       "unknown kind returns 404",

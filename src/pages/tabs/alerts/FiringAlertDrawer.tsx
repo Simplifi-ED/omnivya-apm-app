@@ -101,7 +101,7 @@ export function FiringAlertDrawer({
   const issueUrl = issueLink
     ? 'issueId' in issueLink
       ? `${PLUGIN_BASE_URL}/services/${nsSegment}/${encodeURIComponent(service)}?tab=issues${envParam}&issueId=${encodeURIComponent(issueLink.issueId)}`
-      : `${PLUGIN_BASE_URL}/services/${nsSegment}/${encodeURIComponent(service)}?tab=frontend${envParam}&exceptionHash=${encodeURIComponent(issueLink.exceptionHash)}`
+      : `${PLUGIN_BASE_URL}/frontend/${nsSegment}/${encodeURIComponent(service)}?tab=errors${envParam}&exceptionHash=${encodeURIComponent(issueLink.exceptionHash)}`
     : null;
 
   // "Open in Grafana Alerting": no rule UID is carried on the summary (the

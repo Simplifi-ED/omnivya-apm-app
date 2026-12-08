@@ -12,7 +12,8 @@ const DETAIL_PATH = `/services/${NAMESPACE}/${SERVICE}`;
 // (they render an empty/setup state when there's no data). "Backend" is the
 // merged Endpoints (RED) + Runtime (USE) tab (docs/ia-review-2.md). Profiling
 // is always shown (letter J) with an enablement hint when Pyroscope is absent.
-const ALWAYS_PRESENT_TABS = ['Overview', 'Alerts', 'Backend', 'Frontend', 'Database', 'Profiling'] as const;
+// Frontend Observability lives at /frontend/:namespace/:service (not a service tab).
+const ALWAYS_PRESENT_TABS = ['Overview', 'Alerts', 'Backend', 'Database', 'Profiling'] as const;
 
 // Capability-gated tabs — only rendered when their datasource is detected
 // (Issues/Logs need Loki, Dependencies needs service-graph metrics, Traces
@@ -116,13 +117,17 @@ test.describe('Service Detail', () => {
     ]);
   });
 
-  test('Frontend tab renders a meaningful state', async ({ page }) => {
-    await page.getByRole('tab', { name: 'Frontend', exact: true }).first().click();
-    await expectMeaningfulTabState(page, 'Frontend', [
-      page.getByText('Frontend Observability').first(),
-      page.getByText('No recent measurements').first(),
-      page.getByText('Core Web Vitals').first(),
-    ]);
+  test('does not offer a Frontend service tab', async ({ page }) => {
+    // Frontend Observability moved to a top-level route; the service tab bar
+    // must not still advertise it.
+    await expect(page.getByRole('tab', { name: 'Frontend', exact: true })).toHaveCount(0);
+  });
+
+  test('legacy tab=frontend redirects to Frontend Observability', async ({ gotoPage, page }) => {
+    await gotoPage(`${DETAIL_PATH}?tab=frontend`);
+    await expect(page).toHaveURL(new RegExp(`/a/omnivya-apm-app/frontend/${NAMESPACE}/${SERVICE}(?:\\?|$)`), {
+      timeout: 15_000,
+    });
   });
 
   test('Database tab renders a meaningful state', async ({ page }) => {

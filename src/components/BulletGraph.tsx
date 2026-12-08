@@ -113,23 +113,23 @@ export function BulletGraph({
       {/* Row 2: full metric name */}
       {description && <span className={styles.metricName}>{description}</span>}
 
-      {/* Row 3: large value */}
+      {/* Row 3: large value + inline rating */}
       <div className={styles.valueRow}>
         {value !== null ? (
-          <span className={styles.bigValue} style={{ color: ratingColor }}>
-            {formatVitalValue(value, unit, decimals)}
-          </span>
+          <>
+            <span className={styles.bigValue} style={{ color: ratingColor }}>
+              {formatVitalValue(value, unit, decimals)}
+            </span>
+            {rating && (
+              <span className={styles.ratingText} style={{ color: theme.colors.text.secondary }}>
+                ({rating.label})
+              </span>
+            )}
+          </>
         ) : (
           <span className={styles.noData}>—</span>
         )}
       </div>
-
-      {/* Row 3b: rating label (always on its own line to prevent layout shift) */}
-      {rating && (
-        <span className={styles.ratingText} style={{ color: ratingColor }}>
-          ({rating.label})
-        </span>
-      )}
 
       {/* Row 4: colored bar + marker */}
       <div className={styles.barOuter}>
@@ -145,10 +145,22 @@ export function BulletGraph({
 
       {/* Row 5: threshold tick labels */}
       <div className={styles.ticks}>
-        <span className={styles.tick} style={{ left: `${band1Pct}%` }}>
+        <span
+          className={styles.tick}
+          style={{
+            left: `${band1Pct}%`,
+            transform: band2Pct < 36 ? 'translateX(-70%)' : 'translateX(-50%)',
+          }}
+        >
           {formatTick(thresholds[1].value, unit)}
         </span>
-        <span className={styles.tick} style={{ left: `${band1Pct + band2Pct}%` }}>
+        <span
+          className={styles.tick}
+          style={{
+            left: `${band1Pct + band2Pct}%`,
+            transform: band2Pct < 36 ? 'translateX(-30%)' : 'translateX(-50%)',
+          }}
+        >
           {formatTick(thresholds[2].value, unit)}
         </span>
       </div>
@@ -162,7 +174,7 @@ function getStyles(theme: GrafanaTheme2) {
       display: 'flex',
       flexDirection: 'column' as const,
       gap: theme.spacing(0.5),
-      padding: theme.spacing(2),
+      padding: theme.spacing(1.5),
       background: theme.colors.background.secondary,
       border: `1px solid ${theme.colors.border.weak}`,
       borderRadius: theme.shape.radius.default,
@@ -171,6 +183,7 @@ function getStyles(theme: GrafanaTheme2) {
     titleRow: css({
       display: 'flex',
       alignItems: 'center',
+      justifyContent: 'space-between',
       gap: theme.spacing(0.5),
     }),
     abbreviation: css({
@@ -185,31 +198,39 @@ function getStyles(theme: GrafanaTheme2) {
       display: 'flex',
     }),
     metricName: css({
-      fontSize: typographyFontSize(theme, 'sm'),
+      fontSize: '11px',
       color: theme.colors.text.secondary,
       lineHeight: 1.3,
+      whiteSpace: 'nowrap' as const,
+      overflow: 'hidden',
+      textOverflow: 'ellipsis',
     }),
     valueRow: css({
-      marginTop: theme.spacing(0.5),
+      marginTop: theme.spacing(0.75),
+      display: 'flex',
+      alignItems: 'baseline',
+      gap: theme.spacing(0.5),
+      flexWrap: 'nowrap' as const,
     }),
     bigValue: css({
       fontWeight: theme.typography.fontWeightBold,
-      fontSize: typographyFontSize(theme, 'lg'),
+      fontSize: typographyFontSize(theme, 'md'),
       fontVariantNumeric: 'tabular-nums',
       lineHeight: 1.2,
+      whiteSpace: 'nowrap' as const,
     }),
     ratingText: css({
-      fontSize: typographyFontSize(theme, 'sm'),
+      fontSize: '11px',
       fontWeight: theme.typography.fontWeightMedium,
       whiteSpace: 'nowrap' as const,
     }),
     noData: css({
-      fontSize: typographyFontSize(theme, 'lg'),
+      fontSize: typographyFontSize(theme, 'md'),
       color: theme.colors.text.disabled,
     }),
     barOuter: css({
       position: 'relative' as const,
-      height: 12,
+      height: 10,
       marginTop: theme.spacing(0.5),
     }),
     barInner: css({
@@ -218,24 +239,24 @@ function getStyles(theme: GrafanaTheme2) {
       height: '100%',
       borderRadius: theme.shape.radius.default,
       overflow: 'hidden',
-      opacity: 0.8,
+      opacity: 0.85,
     }),
     marker: css({
       position: 'absolute' as const,
-      bottom: -8,
+      bottom: -6,
       transform: 'translateX(-50%)',
       width: 0,
       height: 0,
-      borderLeft: '6px solid transparent',
-      borderRight: '6px solid transparent',
-      borderTop: `8px solid ${theme.colors.text.primary}`,
+      borderLeft: '5px solid transparent',
+      borderRight: '5px solid transparent',
+      borderTop: `6px solid ${theme.colors.text.primary}`,
     }),
     ticks: css({
       position: 'relative' as const,
-      height: theme.spacing(2.5),
-      fontSize: typographyFontSize(theme, 'sm'),
+      height: theme.spacing(2),
+      fontSize: '10px',
       color: theme.colors.text.secondary,
-      marginTop: theme.spacing(0.25),
+      marginTop: theme.spacing(0.5),
     }),
     tick: css({
       position: 'absolute' as const,

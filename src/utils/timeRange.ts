@@ -4,6 +4,32 @@ import { dateMath, dateTime, type TimeRange } from '@grafana/data';
 
 const DEFAULT_FROM = 'now-1h';
 const DEFAULT_TO = 'now';
+const STORAGE_KEY = 'omnivya_apm_time_range';
+
+function readPersistedTimeRange(): { from: string; to: string } | null {
+  try {
+    const raw = window.sessionStorage.getItem(STORAGE_KEY);
+    if (!raw) {
+      return null;
+    }
+    const parsed = JSON.parse(raw) as { from?: unknown; to?: unknown };
+    if (typeof parsed.from === 'string' && parsed.from && typeof parsed.to === 'string' && parsed.to) {
+      return { from: parsed.from, to: parsed.to };
+    }
+  } catch {
+    // Ignore storage errors in restricted contexts.
+  }
+  return null;
+}
+
+/** Persist the user's chosen time range across plugin sub-pages within the browser session. */
+export function persistTimeRange(from: string, to: string): void {
+  try {
+    window.sessionStorage.setItem(STORAGE_KEY, JSON.stringify({ from, to }));
+  } catch {
+    // Ignore storage errors in restricted contexts.
+  }
+}
 
 // Module-shared resolve tick: one refresh() re-resolves EVERY mounted
 // useTimeRange instance, not just the caller's. Components fetch
@@ -59,9 +85,10 @@ export function toTimeRange(fromMs: number, toMs: number): TimeRange {
  */
 export function useTimeRange(defaultFrom = DEFAULT_FROM): TimeRangeState {
   const [searchParams, setSearchParams] = useSearchParams();
+  const persisted = readPersistedTimeRange();
 
-  const from = searchParams.get('from') || defaultFrom;
-  const to = searchParams.get('to') || DEFAULT_TO;
+  const from = searchParams.get('from') || persisted?.from || defaultFrom;
+  const to = searchParams.get('to') || persisted?.to || DEFAULT_TO;
 
   // Stable fallback for when parsing fails (lazy init runs once, avoids impure Date.now in render)
   const [fallbackNow] = useState(() => Date.now());
@@ -87,6 +114,7 @@ export function useTimeRange(defaultFrom = DEFAULT_FROM): TimeRangeState {
 
   const setTimeRange = useCallback(
     (newFrom: string, newTo: string) => {
+      persistTimeRange(newFrom, newTo);
       setSearchParams(
         (prev) => {
           const next = new URLSearchParams(prev);

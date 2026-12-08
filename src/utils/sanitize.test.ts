@@ -64,4 +64,8 @@ describe('chStringLiteral', () => {
   it('escapes embedded single quotes for ClickHouse', () => {
     expect(chStringLiteral("O'Reilly")).toBe("'O''Reilly'");
   });
+
+  it('escapes backslashes before apostrophes so literals stay closed', () => {
+    expect(chStringLiteral("x\\' OR 1=1 --")).toBe("'x\\\\'' OR 1=1 --'");
+  });
 });

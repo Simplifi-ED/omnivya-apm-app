@@ -16,6 +16,8 @@ interface SessionsPanelProps {
   environment?: string;
   /** ClickStack / HyperDX path — empty-state + row deep-link differ from Faro/Loki. */
   clickStack?: boolean;
+  /** Optional handler when a session row is clicked (e.g., open SessionDetailView). */
+  onSelectSession?: (sessionId: string) => void;
 }
 
 /**
@@ -25,7 +27,13 @@ interface SessionsPanelProps {
  * deep-links to the Logs tab pre-filtered on the session id (Faro), or
  * stays on Issues for ClickStack (replay lives in the exception drawer).
  */
-export function SessionsPanel({ namespace, service, environment, clickStack = false }: SessionsPanelProps) {
+export function SessionsPanel({
+  namespace,
+  service,
+  environment,
+  clickStack = false,
+  onSelectSession,
+}: SessionsPanelProps) {
   const styles = useStyles2(getStyles);
   const { fromMs, toMs } = useTimeRange();
   const updateParams = useUrlParams();
@@ -42,6 +50,10 @@ export function SessionsPanel({ namespace, service, environment, clickStack = fa
   const hasUserData = sessions.some((s) => s.userId || s.userEmail);
 
   const openSession = (sessionId: string) => {
+    if (onSelectSession) {
+      onSelectSession(sessionId);
+      return;
+    }
     if (clickStack) {
       // Replay deep-link is via Issues drawer (rum.sessionId on occurrences).
       // Keep the operator on Issues with the session id discoverable in search.
@@ -57,9 +69,11 @@ export function SessionsPanel({ namespace, service, environment, clickStack = fa
       <div className={styles.header}>
         <h6 className={styles.title}>Sessions</h6>
         <span className={styles.subtitle}>
-          {clickStack
-            ? 'HyperDX sessions with the most errors — open an issue to play session replay'
-            : "Sessions with the most errors — click through to the session's logs"}
+          {onSelectSession
+            ? 'Click any session to inspect its replay, timeline, and traces'
+            : clickStack
+              ? 'HyperDX sessions with the most errors — open an issue to play session replay'
+              : "Sessions with the most errors — click through to the session's logs"}
         </span>
         <div className={styles.search}>
           <Input
