@@ -5,6 +5,8 @@ import (
 	"fmt"
 	"net/http"
 	"strings"
+	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/grafana/grafana-plugin-sdk-go/backend/log"
@@ -23,7 +25,10 @@ const (
 
 	// replayBatchSize bounds how many Body-heavy rows each ClickHouse query decodes
 	// so large FullSnapshot payloads do not hit the datasource read deadline.
-	replayBatchSize = 25
+	replayBatchSize = 50
+
+	// replayWorkers bounds concurrent batch queries against ClickHouse.
+	replayWorkers = 6
 )
 
 // SessionRecordingSummary is one session that has HyperDX replay rows.
@@ -326,8 +331,14 @@ LIMIT %d`, table, where, from.UnixMilli(), to.UnixMilli(), maxReplayQueryRows)
 		return SessionReplayResponse{Events: []any{}, Mode: "recording", ChunkCount: 0}, nil
 	}
 
-	// Step 2: Fetch Body in small timestamp-bounded slices (no ORDER BY on Body, no OFFSET).
-	rows := make([]ReplayChunkRow, 0, len(tsList))
+	// Step 2: Partition timestamps into slices and fetch Body in parallel (bounded pool),
+	// stopping early once totalBodyBytes reaches maxAssembledReplayBytes.
+	type tsSlice struct {
+		start int64
+		end   int64
+		limit int
+	}
+	var slices []tsSlice
 	i := 0
 	for i < len(tsList) {
 		sliceStart := tsList[i]
@@ -336,7 +347,6 @@ LIMIT %d`, table, where, from.UnixMilli(), to.UnixMilli(), maxReplayQueryRows)
 			endIdx = len(tsList) - 1
 		}
 		sliceEnd := tsList[endIdx]
-		// Extend past any duplicate timestamps at the boundary so the next slice starts strictly after sliceEnd.
 		for endIdx+1 < len(tsList) && tsList[endIdx+1] == sliceEnd {
 			endIdx++
 		}
@@ -344,8 +354,44 @@ LIMIT %d`, table, where, from.UnixMilli(), to.UnixMilli(), maxReplayQueryRows)
 		if batchLimit < replayBatchSize {
 			batchLimit = replayBatchSize
 		}
+		slices = append(slices, tsSlice{start: sliceStart, end: sliceEnd, limit: batchLimit})
+		i = endIdx + 1
+	}
 
-		sql := fmt.Sprintf(`
+	batchRows := make([][]ReplayChunkRow, len(slices))
+	var firstErr error
+	var errOnce sync.Once
+	var totalBytes atomic.Int64
+	var sizeTruncated atomic.Bool
+
+	poolCtx, cancelPool := context.WithCancel(ctx)
+	defer cancelPool()
+
+	jobs := make(chan int, len(slices))
+	for idx := range slices {
+		jobs <- idx
+	}
+	close(jobs)
+
+	workers := replayWorkers
+	if len(slices) < workers {
+		workers = len(slices)
+	}
+	var wg sync.WaitGroup
+	for w := 0; w < workers; w++ {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			for idx := range jobs {
+				if poolCtx.Err() != nil {
+					return
+				}
+				if totalBytes.Load() >= maxAssembledReplayBytes {
+					sizeTruncated.Store(true)
+					return
+				}
+				s := slices[idx]
+				sql := fmt.Sprintf(`
 SELECT
   toUnixTimestamp64Milli(Timestamp) AS ts_ms,
   Body AS body,
@@ -357,31 +403,60 @@ FROM %s
 WHERE %s
   AND Timestamp >= fromUnixTimestamp64Milli(%d)
   AND Timestamp <= fromUnixTimestamp64Milli(%d)
-LIMIT %d`, table, where, sliceStart, sliceEnd, batchLimit)
+LIMIT %d`, table, where, s.start, s.end, s.limit)
 
-		res, qErr := ch.Query(ctx, sql, queries.ClickHouseQueryOptions{
-			From:             time.UnixMilli(sliceStart).Add(-time.Second),
-			To:               time.UnixMilli(sliceEnd).Add(time.Second),
-			Limit:            batchLimit,
-			MaxResponseBytes: 64 << 20, // 64 MiB covers assembled replay chunks
-		})
-		if qErr != nil {
-			return SessionReplayResponse{}, qErr
-		}
-		for _, m := range res.Maps() {
-			rows = append(rows, ReplayChunkRow{
-				Body:        anyToString(m["body"]),
-				EventID:     parseReplayInt(m["event_id"]),
-				Chunk:       parseReplayInt(m["chunk"]),
-				TotalChunks: parseReplayInt(m["total_chunks"]),
-				Offset:      parseReplayInt(m["offset"]),
-				TimestampMs: parseReplayInt64(m["ts_ms"]),
-			})
-		}
-		i = endIdx + 1
+				opts := queries.ClickHouseQueryOptions{
+					From:             time.UnixMilli(s.start).Add(-time.Second),
+					To:               time.UnixMilli(s.end).Add(time.Second),
+					Limit:            s.limit,
+					MaxResponseBytes: 64 << 20,
+				}
+				res, qErr := ch.Query(poolCtx, sql, opts)
+				if qErr != nil && poolCtx.Err() == nil && isTransientReplayQueryErr(qErr) {
+					select {
+					case <-poolCtx.Done():
+					case <-time.After(150 * time.Millisecond):
+						res, qErr = ch.Query(poolCtx, sql, opts)
+					}
+				}
+				if qErr != nil {
+					errOnce.Do(func() {
+						firstErr = qErr
+						cancelPool()
+					})
+					return
+				}
+				chunk := make([]ReplayChunkRow, 0, res.RowCount())
+				var batchBytes int64
+				for _, m := range res.Maps() {
+					body := anyToString(m["body"])
+					batchBytes += int64(len(body))
+					chunk = append(chunk, ReplayChunkRow{
+						Body:        body,
+						EventID:     parseReplayInt(m["event_id"]),
+						Chunk:       parseReplayInt(m["chunk"]),
+						TotalChunks: parseReplayInt(m["total_chunks"]),
+						Offset:      parseReplayInt(m["offset"]),
+						TimestampMs: parseReplayInt64(m["ts_ms"]),
+					})
+				}
+				totalBytes.Add(batchBytes)
+				batchRows[idx] = chunk
+			}
+		}()
+	}
+	wg.Wait()
+
+	if firstErr != nil {
+		return SessionReplayResponse{}, firstErr
 	}
 
-	truncated := len(rows) >= maxReplayQueryRows
+	rows := make([]ReplayChunkRow, 0, len(tsList))
+	for _, b := range batchRows {
+		rows = append(rows, b...)
+	}
+
+	truncated := len(rows) >= maxReplayQueryRows || sizeTruncated.Load()
 	assembled, err := AssembleHyperDXReplay(rows)
 	if err != nil {
 		return SessionReplayResponse{}, err
@@ -407,6 +482,13 @@ LIMIT %d`, table, where, sliceStart, sliceEnd, batchLimit)
 		Drops:      assembled.Drops,
 		Truncated:  assembled.Truncated,
 	}, nil
+}
+
+func isTransientReplayQueryErr(err error) bool {
+	msg := strings.ToLower(err.Error())
+	return strings.Contains(msg, "unexpected eof") ||
+		strings.Contains(msg, "context deadline exceeded") ||
+		strings.Contains(msg, "connection reset")
 }
 
 // buildReplayWhere constructs a safe WHERE clause for hyperdx_sessions filters.

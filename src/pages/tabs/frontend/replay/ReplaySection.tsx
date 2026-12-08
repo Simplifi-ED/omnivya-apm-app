@@ -113,7 +113,10 @@ export function ReplaySection({ mode, exceptionTsMs, autoLoad = false, ...query 
   if (status === 'error' || !data) {
     return (
       <Alert severity="warning" title="Replay unavailable">
-        {error ?? 'Failed to load replay data.'}
+        <div>{error ?? 'Failed to load replay data.'}</div>
+        <Button size="sm" variant="secondary" icon="sync" onClick={load} style={{ marginTop: 8 }}>
+          Retry
+        </Button>
       </Alert>
     );
   }
