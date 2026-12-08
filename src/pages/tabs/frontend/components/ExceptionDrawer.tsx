@@ -55,7 +55,7 @@ import {
   Breadcrumb,
   GroupedBreadcrumb,
 } from '../exception-utils';
-import { probeReplay, ReplayProbeResult } from '../replay/fetchReplay';
+import { buildReplayTimeWindow, probeReplay, ReplayProbeResult } from '../replay/fetchReplay';
 import { ReplaySection } from '../replay/ReplaySection';
 import { typographyFontSize } from '../../../../utils/themeTypography';
 
@@ -315,12 +315,25 @@ export function ExceptionDrawer({
     };
   }, [selectedSessionId, service, environment, logsUid, clusterStream, fromMs, toMs, fl.serviceName, fl.sessionId]);
 
+  const parsedExceptionTs = exception?.timestamp ? Date.parse(exception.timestamp) : NaN;
+  const exceptionTsMs = Number.isFinite(parsedExceptionTs) ? parsedExceptionTs : undefined;
+  const replayWindow = useMemo(() => buildReplayTimeWindow(fromMs, toMs, exceptionTsMs), [fromMs, toMs, exceptionTsMs]);
+
   // Probe for session-replay chunks (#58/#67) whenever the session changes —
   // a cheap count-only metric query; the chunks themselves are only fetched
   // when the user clicks the replay button.
   const replayRequest = useMemo(
-    () => [selectedSessionId, service, namespace, environment, logsUid, clusterLabel, fromMs, toMs],
-    [selectedSessionId, service, namespace, environment, logsUid, clusterLabel, fromMs, toMs]
+    () => [
+      selectedSessionId,
+      service,
+      namespace,
+      environment,
+      logsUid,
+      clusterLabel,
+      replayWindow.fromMs,
+      replayWindow.toMs,
+    ],
+    [selectedSessionId, service, namespace, environment, logsUid, clusterLabel, replayWindow.fromMs, replayWindow.toMs]
   );
   const [previousReplayRequest, setPreviousReplayRequest] = useState(replayRequest);
   if (previousReplayRequest !== replayRequest) {
@@ -336,8 +349,8 @@ export function ExceptionDrawer({
       namespace,
       service,
       sessionId: selectedSessionId,
-      fromMs: fromMs - SESSION_PAD_MS,
-      toMs: toMs + SESSION_PAD_MS,
+      fromMs: replayWindow.fromMs,
+      toMs: replayWindow.toMs,
       environment,
       environmentLabel: clusterLabel,
       logsUid,
@@ -353,7 +366,16 @@ export function ExceptionDrawer({
     return () => {
       cancelled = true;
     };
-  }, [selectedSessionId, service, namespace, environment, logsUid, clusterLabel, fromMs, toMs]);
+  }, [
+    selectedSessionId,
+    service,
+    namespace,
+    environment,
+    logsUid,
+    clusterLabel,
+    replayWindow.fromMs,
+    replayWindow.toMs,
+  ]);
 
   // Custom faro.feedback events scoped to this issue's fingerprint (not the
   // selected session). No fingerprint (legacy exceptionHash-only links) means
@@ -419,10 +441,6 @@ export function ExceptionDrawer({
 
   const envParam = environment ? `&environment=${encodeURIComponent(environment)}` : '';
   const nsSegment = encodeURIComponent(namespace || '_');
-
-  // Absolute exception time (ms) when derivable — recordings seek to it minus 10s.
-  const parsedExceptionTs = exception?.timestamp ? Date.parse(exception.timestamp) : NaN;
-  const exceptionTsMs = Number.isFinite(parsedExceptionTs) ? parsedExceptionTs : undefined;
 
   // Logs search takes one term — use the session when known, else the first
   // member hash (merged groups: searching a single member is still useful).
@@ -816,8 +834,8 @@ export function ExceptionDrawer({
                   environment={environment}
                   environmentLabel={clusterLabel}
                   sessionId={exception.sessionId}
-                  fromMs={fromMs - SESSION_PAD_MS}
-                  toMs={toMs + SESSION_PAD_MS}
+                  fromMs={replayWindow.fromMs}
+                  toMs={replayWindow.toMs}
                   logsUid={logsUid}
                   mode={replayProbe.mode ?? 'recording'}
                   exceptionTsMs={exceptionTsMs}

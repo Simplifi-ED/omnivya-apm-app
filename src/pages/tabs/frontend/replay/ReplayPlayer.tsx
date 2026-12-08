@@ -77,8 +77,12 @@ export default function ReplayPlayer({ events, mode, seekToMs }: ReplayPlayerPro
 
     return () => {
       replayerRef.current = null;
-      replayer.pause();
-      replayer.destroy();
+      try {
+        replayer.pause();
+        replayer.destroy();
+      } catch {
+        // Teardown can race with the drawer removing the replay DOM.
+      }
     };
   }, [events, isSnapshot, seekToMs, hasEnoughEvents]);
 
@@ -224,6 +228,8 @@ const getStyles = (theme: GrafanaTheme2) => ({
     border-radius: ${theme.shape.radius.default};
     overflow: hidden;
     background: ${theme.colors.background.canvas};
+    display: flex;
+    flex-direction: column;
   `,
   frame: css`
     position: relative;

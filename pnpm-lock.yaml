@@ -989,23 +989,23 @@ packages:
       react: ^19.2
       react-dom: ^19.2
 
-  '@grafana/rrdom@2.0.0-grafana.2':
-    resolution: {integrity: sha512-eZFrDVTaoaiERuKyxv378XyzndcLz/oji8aWIIv9PD0yzCAnNA9jL9pCZvwrbas86ZEJmwKISWhioHAycPF2VA==}
+  '@grafana/rrdom@2.0.0-grafana.3':
+    resolution: {integrity: sha512-IYij1aF1MZDU4v8dVKhvn0/oLNVDIzA+RLVvjYc4zfPXLEwEA2LN2LQMaO4bxU6wOUDrFqjrfsn2iQpwlDF5TQ==}
 
   '@grafana/rrweb-replay@2.0.0-grafana.2':
     resolution: {integrity: sha512-iA/UyqS1QJNTvg6DAma0XwXyzTpj6H+d6eBlrMVxf7VNvpqYP9YUJdZPwADAvxAQ3Ua/KdA98bgecx/5MVWDzQ==}
 
-  '@grafana/rrweb-snapshot@2.0.0-grafana.2':
-    resolution: {integrity: sha512-IFJnlW+3MmOxI53B1t1Fsu2sqrfWkA2c8pLo0jkqNmUnTqQbqEp9iuwA/mXRViMnQRm9QrpCnHf/Y5P/K5Mq6w==}
+  '@grafana/rrweb-snapshot@2.0.0-grafana.3':
+    resolution: {integrity: sha512-kl+tgVW9Vlnxnxzobv6v1oKffzdyVoacmbCQ6YI9BJSkFFpeADC9BMz4H8vnwu8EjSgiNyBVoUiiFpAQYe+v2w==}
 
-  '@grafana/rrweb-types@2.0.0-grafana.2':
-    resolution: {integrity: sha512-/xFgQ8ztj5N0R1G6EBWoUXthcdosue9MdSIjLgLOrhAQrr6JhFzrH04NAEWzKmXSBzMEBTvbBu6L6R4NLzV2pA==}
+  '@grafana/rrweb-types@2.0.0-grafana.3':
+    resolution: {integrity: sha512-tbl4bnKYPjZ4nyyb9BVHaDPVzE/B3t4fXbzJ1+5MJgsoky4dI6c5FS3l9eCGme0NaWWchUsvL4mg3CDpTeON2A==}
 
-  '@grafana/rrweb-utils@2.0.0-grafana.2':
-    resolution: {integrity: sha512-UytD4i76BZRruGUZ1O2th32FzbcItqIlcdGTXm2neW93xrhMCHXNyMTUr9OnN/rjxRcLzcjNCfFzSXD86Aq85w==}
+  '@grafana/rrweb-utils@2.0.0-grafana.3':
+    resolution: {integrity: sha512-nIk7qtgY1bEF1MjX3FMB+xD+yttpuDuhMLBhjx8ucFdtpRd9PMLeFTOSX3AVrDl2b5irNaW/vnJw87ekCtoD3w==}
 
-  '@grafana/rrweb@2.0.0-grafana.2':
-    resolution: {integrity: sha512-sQZj50i0t6YjLL8vY5CogSAXusmWusWhLifGK7RXLluQhlUZLB5Qfz+DUGN17UuJoE/Zrhe0nEF2gA+LqEEUDg==}
+  '@grafana/rrweb@2.0.0-grafana.3':
+    resolution: {integrity: sha512-6n5hnf6GHvFtpFEEkd3UMkePeNNq4MH3Y7JR7ZxDSyjIKEdyYJ4uuUaw+Pii9ZCXIsDCL2ybTRKcgIqqYWW6XQ==}
 
   '@grafana/runtime@13.3.0':
     resolution: {integrity: sha512-Kmtc4jdBVoEuoBqJy6R65yNuf+P7CLyeeT00UzQOFJCjPQ6Ey2YIFYWJPeUlBdR3kDjlTlbv4FgVDRDDY+/p1g==}
@@ -6439,29 +6439,29 @@ snapshots:
       react: 19.3.1
       react-dom: 19.3.1(react@19.3.1)
 
-  '@grafana/rrdom@2.0.0-grafana.2':
+  '@grafana/rrdom@2.0.0-grafana.3':
     dependencies:
-      '@grafana/rrweb-snapshot': 2.0.0-grafana.2
+      '@grafana/rrweb-snapshot': 2.0.0-grafana.3
 
   '@grafana/rrweb-replay@2.0.0-grafana.2':
     dependencies:
-      '@grafana/rrweb': 2.0.0-grafana.2
-      '@grafana/rrweb-types': 2.0.0-grafana.2
+      '@grafana/rrweb': 2.0.0-grafana.3
+      '@grafana/rrweb-types': 2.0.0-grafana.3
 
-  '@grafana/rrweb-snapshot@2.0.0-grafana.2':
+  '@grafana/rrweb-snapshot@2.0.0-grafana.3':
     dependencies:
       postcss: 8.5.25
 
-  '@grafana/rrweb-types@2.0.0-grafana.2': {}
+  '@grafana/rrweb-types@2.0.0-grafana.3': {}
 
-  '@grafana/rrweb-utils@2.0.0-grafana.2': {}
+  '@grafana/rrweb-utils@2.0.0-grafana.3': {}
 
-  '@grafana/rrweb@2.0.0-grafana.2':
+  '@grafana/rrweb@2.0.0-grafana.3':
     dependencies:
-      '@grafana/rrdom': 2.0.0-grafana.2
-      '@grafana/rrweb-snapshot': 2.0.0-grafana.2
-      '@grafana/rrweb-types': 2.0.0-grafana.2
-      '@grafana/rrweb-utils': 2.0.0-grafana.2
+      '@grafana/rrdom': 2.0.0-grafana.3
+      '@grafana/rrweb-snapshot': 2.0.0-grafana.3
+      '@grafana/rrweb-types': 2.0.0-grafana.3
+      '@grafana/rrweb-utils': 2.0.0-grafana.3
       '@types/css-font-loading-module': 0.0.7
       '@xstate/fsm': 1.6.5
       base64-arraybuffer: 1.0.2

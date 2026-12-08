@@ -80,6 +80,30 @@ const RESOURCES_BASE = `/api/plugins/${pluginJson.id}/resources`;
 /** The only Faro/Loki chunk encoding this plugin version understands. */
 const SUPPORTED_ENC = 'gzip+b64';
 
+const SESSION_PAD_MS = 3600_000;
+const MAX_REPLAY_WINDOW_MS = 24 * 3600_000 - 60_000;
+
+/**
+ * Compute a padded replay query window that stays within the backend's 24h cap.
+ * Anchors around exceptionTsMs when the page range + padding exceeds 24h.
+ */
+export function buildReplayTimeWindow(
+  fromMs: number,
+  toMs: number,
+  exceptionTsMs?: number
+): { fromMs: number; toMs: number } {
+  const paddedFrom = fromMs - SESSION_PAD_MS;
+  const paddedTo = toMs + SESSION_PAD_MS;
+  if (paddedTo - paddedFrom <= MAX_REPLAY_WINDOW_MS) {
+    return { fromMs: paddedFrom, toMs: paddedTo };
+  }
+  if (exceptionTsMs !== undefined && Number.isFinite(exceptionTsMs)) {
+    const half = Math.floor(MAX_REPLAY_WINDOW_MS / 2);
+    return { fromMs: exceptionTsMs - half, toMs: exceptionTsMs + half };
+  }
+  return { fromMs: paddedTo - MAX_REPLAY_WINDOW_MS, toMs: paddedTo };
+}
+
 function nsParam(namespace: string): string {
   return encodeURIComponent(namespace || '_');
 }
