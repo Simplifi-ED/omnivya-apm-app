@@ -276,7 +276,7 @@ export function PagePerformanceTable({
                 refId: 'C',
                 datasource: dsRef,
                 rawSql: perPageSeriesSql(service, environment),
-                format: 0,
+                format: 1,
                 queryType: 'sql',
               },
             ],
@@ -296,17 +296,19 @@ export function PagePerformanceTable({
         { key: 'inp', field: fl.inp },
       ];
       const queries = [
+        // Direct ds/query has no Scenes $browser variable; omit the filter so
+        // named-browser measurements (Chrome, etc.) are included.
         ...vitals.map(({ key, field }) => ({
           refId: key,
           datasource: dsRef,
-          expr: lokiVitalByPageExpr(service, field, fl.pageUrl, '[$__range]', undefined, co),
+          expr: lokiVitalByPageExpr(service, field, fl.pageUrl, '[$__range]', '', co),
           queryType: 'instant',
           instant: true,
         })),
         ...vitals.map(({ key, field }) => ({
           refId: `${key}_series`,
           datasource: dsRef,
-          expr: lokiVitalByPageSeriesExpr(service, field, fl.pageUrl, '[5m]', undefined, co),
+          expr: lokiVitalByPageSeriesExpr(service, field, fl.pageUrl, '[5m]', '', co),
           queryType: 'range',
         })),
       ];

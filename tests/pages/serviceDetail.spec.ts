@@ -125,10 +125,9 @@ test.describe('Service Detail', () => {
 
   test('legacy tab=frontend redirects to Frontend Observability', async ({ gotoPage, page }) => {
     await gotoPage(`${DETAIL_PATH}?tab=frontend`);
-    await expect(page).toHaveURL(
-      new RegExp(`/a/omnivya-apm-app/frontend/${NAMESPACE}/${SERVICE}(?:\\?|$)`),
-      { timeout: 15_000 }
-    );
+    await expect(page).toHaveURL(new RegExp(`/a/omnivya-apm-app/frontend/${NAMESPACE}/${SERVICE}(?:\\?|$)`), {
+      timeout: 15_000,
+    });
   });
 
   test('Database tab renders a meaningful state', async ({ page }) => {

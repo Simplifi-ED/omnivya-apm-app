@@ -196,18 +196,23 @@ function SlosPage() {
   const { data: ownership } = useFetch<FleetOwnershipResponse>(() => getFleetOwnership(fromMs, toMs), [fromMs, toMs]);
 
   const {
-    data: fleetRows,
+    data: fleetPayload,
     loading,
     error,
-  } = useFetch<FleetSloRow[]>(async () => {
+    refetch: refetchFleet,
+  } = useFetch<{ env: string; rows: FleetSloRow[] }>(async () => {
+    const env = envFilter || '';
     if (ds.metricsUid && callsMetric) {
-      return fetchFleetSloMetrics(ds.metricsUid, callsMetric, envFilter || undefined);
+      return { env, rows: await fetchFleetSloMetrics(ds.metricsUid, callsMetric, envFilter || undefined) };
     }
     if (ds.clickHouseUid) {
-      return fetchFleetSloClickHouse(ds.clickHouseUid, envFilter || undefined);
+      return { env, rows: await fetchFleetSloClickHouse(ds.clickHouseUid, envFilter || undefined) };
     }
-    return [];
+    return { env, rows: [] };
   }, [ds.metricsUid, ds.clickHouseUid, callsMetric, envFilter]);
+
+  // Drop stale rows when the environment selection no longer matches the payload.
+  const fleetRows = fleetPayload && fleetPayload.env === (envFilter || '') ? fleetPayload.rows : null;
 
   const envOptions = useMemo(() => extractEnvironmentOptions(services ?? []), [services]);
 
@@ -303,7 +308,7 @@ function SlosPage() {
               onChange={(v) => updateParams({ slo: String(v) }, { replace: true })}
             />
           </div>
-          <HeaderTimeControls />
+          <HeaderTimeControls onRefresh={refetchFleet} isLoading={loading} />
         </div>
 
         <div className={styles.filterRow}>

@@ -131,14 +131,14 @@ export function SessionDetailView({
     () =>
       probeReplay({
         namespace,
-        service,
+        service: browserService,
         sessionId,
         fromMs,
         toMs,
         logsUid: ds.logsUid,
         environment,
       }),
-    [namespace, service, sessionId, fromMs, toMs, ds.logsUid, environment]
+    [namespace, browserService, sessionId, fromMs, toMs, ds.logsUid, environment]
   );
 
   const clusterEnvLabel = labelOverrides.deploymentEnvLabel;

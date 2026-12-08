@@ -88,14 +88,15 @@ function buildAttributionPanel(ctx: FrontendSceneContext, def: AttributionPanelD
     queries: [
       {
         refId: 'avg',
-        expr: lokiVitalAttributionAvgExpr(ctx.service, def.vital, def.attrField, '[$__range]', undefined, co),
+        // No Scenes $browser on this embedded panel; omit filter so named browsers match.
+        expr: lokiVitalAttributionAvgExpr(ctx.service, def.vital, def.attrField, '[$__range]', '', co),
         legendFormat: '__auto',
         format: 'table',
         instant: true,
       },
       {
         refId: 'count',
-        expr: lokiVitalAttributionCountExpr(ctx.service, def.vital, def.attrField, '[$__range]', undefined, co),
+        expr: lokiVitalAttributionCountExpr(ctx.service, def.vital, def.attrField, '[$__range]', '', co),
         legendFormat: '__auto',
         format: 'table',
         instant: true,

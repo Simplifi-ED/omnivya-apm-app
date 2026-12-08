@@ -58,10 +58,18 @@ export default function ReplayPlayer({ events, mode, seekToMs }: ReplayPlayerPro
     const meta = replayer.getMetaData();
     setTotalTime(meta.totalTime);
 
+    let alive = true;
     replayer.on('resize', (dimension) => {
+      if (!alive) {
+        return;
+      }
       scaleWrapper(replayer, target, dimension as { width: number; height: number });
     });
     replayer.on('finish', () => {
+      // Replayer may fire finish after destroy(); ignore post-teardown callbacks.
+      if (!alive) {
+        return;
+      }
       setPlaying(false);
       setCurrentTime(replayer.getMetaData().totalTime);
     });
@@ -76,6 +84,7 @@ export default function ReplayPlayer({ events, mode, seekToMs }: ReplayPlayerPro
     setSpeed(1);
 
     return () => {
+      alive = false;
       replayerRef.current = null;
       try {
         replayer.pause();

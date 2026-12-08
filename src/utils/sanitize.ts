@@ -29,10 +29,11 @@ export function escapeQueryString(value: string): string {
 }
 
 /**
- * Quote a value as a ClickHouse single-quoted string literal (`'` → `''`).
+ * Quote a value as a ClickHouse single-quoted string literal.
+ * Escape backslashes before apostrophes so `\'` cannot close the literal early.
  * Use for Explore/rawSql deep links — do not rely on sanitizeLabelValue alone
  * (it rejects apostrophes that are valid in escaped SQL literals).
  */
 export function chStringLiteral(value: string): string {
-  return `'${String(value).replace(/'/g, "''")}'`;
+  return `'${String(value).replace(/\\/g, '\\\\').replace(/'/g, "''")}'`;
 }

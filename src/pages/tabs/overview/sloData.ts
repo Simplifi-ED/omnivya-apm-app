@@ -260,8 +260,10 @@ export async function fetchFleetSloMetrics(uid: string, calls: string, environme
     const slash = key.indexOf('/');
     const namespace = slash >= 0 ? key.slice(0, slash) : '';
     const service = slash >= 0 ? key.slice(slash + 1) : key;
-    const errorRatio30d = err28d.get(key) ?? null;
+    // Missing 28d error series with present traffic means 0% errors, not unknown.
+    // (Prom `or vector(0)` is unlabeled and does not join the by() denominator.)
     const total30d = tot28d.get(key) ?? null;
+    const errorRatio30d = err28d.get(key) ?? (total30d !== null ? 0 : null);
     const errorRatio1h = err1h.get(key) ?? null;
     const failureEvents = errorRatio30d !== null && total30d !== null ? Math.round(errorRatio30d * total30d) : null;
     rows.push({
@@ -281,19 +283,18 @@ export async function fetchFleetSloMetrics(uid: string, calls: string, environme
 export async function fetchFleetSloClickHouse(clickHouseUid: string, environment?: string): Promise<FleetSloRow[]> {
   const nowMs = Date.now();
   const fromMs = nowMs - 28 * 24 * 60 * 60 * 1000;
-  const envFilter = environment
-    ? `AND ResourceAttributes['deployment.environment'] = ${chStringLiteral(environment)}`
-    : '';
+  // Inventory environments are ResourceAttributes['cluster'] (ClickStack contract).
+  const envFilter = environment ? `AND ResourceAttributes['cluster'] = ${chStringLiteral(environment)}` : '';
   const rawSql = `
 SELECT
   ServiceName AS service,
   ResourceAttributes['service.namespace'] AS namespace,
   count() AS total28d,
-  countIf(StatusCode = 'STATUS_CODE_ERROR') AS errors28d,
+  countIf(StatusCode IN ('Error', 'STATUS_CODE_ERROR')) AS errors28d,
   countIf(Timestamp >= now() - INTERVAL 1 HOUR) AS total1h,
-  countIf(Timestamp >= now() - INTERVAL 1 HOUR AND StatusCode = 'STATUS_CODE_ERROR') AS errors1h
+  countIf(Timestamp >= now() - INTERVAL 1 HOUR AND StatusCode IN ('Error', 'STATUS_CODE_ERROR')) AS errors1h
 FROM \`default\`.\`otel_traces\`
-WHERE SpanKind = 'SPAN_KIND_SERVER'
+WHERE SpanKind IN ('Server', 'SPAN_KIND_SERVER')
   AND Timestamp >= fromUnixTimestamp64Milli(${fromMs})
   AND Timestamp <= fromUnixTimestamp64Milli(${nowMs})
   ${envFilter}
@@ -368,16 +369,14 @@ export function sliSeriesPromExpr(calls: string, service: string, namespace: str
 /** ClickHouse SQL for the 28-day SLI percentage time series. */
 export function sliSeriesClickHouseSql(service: string, namespace: string, environment?: string): string {
   const nsClause = namespace ? `AND ResourceAttributes['service.namespace'] = ${chStringLiteral(namespace)}` : '';
-  const envClause = environment
-    ? `AND ResourceAttributes['deployment.environment'] = ${chStringLiteral(environment)}`
-    : '';
+  const envClause = environment ? `AND ResourceAttributes['cluster'] = ${chStringLiteral(environment)}` : '';
   return `
 SELECT
   $__timeInterval(Timestamp) AS time,
-  (1 - (countIf(StatusCode = 'STATUS_CODE_ERROR') / count())) * 100 AS sli
+  (1 - (countIf(StatusCode IN ('Error', 'STATUS_CODE_ERROR')) / count())) * 100 AS sli
 FROM \`default\`.\`otel_traces\`
 WHERE ServiceName = ${chStringLiteral(service)}
-  AND SpanKind = 'SPAN_KIND_SERVER'
+  AND SpanKind IN ('Server', 'SPAN_KIND_SERVER')
   ${nsClause}
   ${envClause}
   AND $__timeFilter(Timestamp)
